@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Run autopsy when a workbook is added to graveyard",
+      "trigger": "PostFileCreate",
+      "description": "Runs the autopsy on any .xlsx or .xlsm workbook newly added to /graveyard. Macros are never executed.",
+      "matcher": "(^|/)graveyard/[^/]+\\.(xlsx|xlsm)$",
+      "action": {
+        "type": "command",
+        "command": "scripts/ghost-py scripts/ghost_hook.py autopsy"
+      },
+      "timeout": 120
+    }
+  ]
+}

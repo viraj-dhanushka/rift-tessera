@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ghost"
+version = "0.1.0"
+description = "Ghost in the Macro: proof-checked migration of Excel business logic"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+    "openpyxl",
+    "oletools",
+    "defusedxml",
+    "hypothesis",
+    "pydantic>=2",
+    "pyyaml",
+    "jsonschema",
+    "fastapi",
+    # opentelemetry-api 1.46.0 changed get_logger(); FastAPI's built-in telemetry still calls it the old way.
+    "opentelemetry-api<1.46",
+    "uvicorn",
+    "jinja2",
+    "mcp",
+    "pytest",
+    "httpx",
+    "python-multipart",
+]
+
+[project.scripts]
+ghost-mcp = "mcp_server.server:main"
+
+[tool.setuptools.packages.find]
+include = ["ghost*", "mcp_server*", "web*"]
+
+[tool.setuptools.package-data]
+# Copies of two .kiro/steering files, for installs without the repository (uvx, pip); the steering files are the source.
+"ghost" = ["data/*.md"]
+"ghost.referee" = ["script/*.py"]
+"ghost.report" = ["schema/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "golden: golden-file tests (run with -m golden)",
+    "slow: performance tests that take about a minute (deselect with -m \"not slow\")",
+]

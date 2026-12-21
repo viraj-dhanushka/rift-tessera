@@ -1,0 +1,38 @@
+<section class="job" {% if not terminal %}hx-get="/run/{{ job.id }}/panel" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %} aria-labelledby="job-h-{{ job.id }}">
+  {% with current_step=("resurrection" if terminal else "trial") %}{% include "_stepper.html" %}{% endwith %}
+  <h2 id="job-h-{{ job.id }}">{% if terminal %}4. Proof report{% else %}Verification in progress{% endif %}</h2>
+  {% if job.status == "queued" %}
+    <p>The Referee is busy with another workbook. Queued, position {{ job.queue_position }}.</p>
+  {% elif not terminal %}
+    <p>Waking the Referee: running the original workbook in LibreOffice to compare answers...</p>
+  {% endif %}
+  {% include "_progress_rail.html" %}
+  {% if terminal %}
+    {% if report %}
+      {% if verdict %}{% with v=verdict, job_id=job.id %}{% include "_verdict_card.html" %}{% endwith %}{% endif %}
+      <p class="verdict {{ 'pass' if report.passed is true else ('fail' if report.passed is false else 'unavailable') }}" role="status">
+        {{ report.verdict_text }}
+        ({{ report.mode }} mode, {% if report.cases_text == "not checked" %}cases: not checked{% else %}{{ report.cases_text }} cases{% endif %}, {{ report.mismatches }} mismatch(es), seed {{ report.seed }}).
+        {% if report.excel_check == "not cross-checked against Excel" %}Not cross-checked against Excel.{% else %}Excel cross-check: {{ report.excel_check }}.{% endif %}
+      </p>
+      {% if report.mutation %}
+      <p class="mutation mutation-summary">Mutation self-check: {{ report.mutation.killed }}/{{ report.mutation.total }} mutants killed.</p>
+      {% endif %}
+      <figure class="report-frame">
+        <figcaption>The proof report as the engine wrote it.</figcaption>
+        <iframe class="report" title="Proof report" sandbox src="/run/{{ job.id }}/report.html?inline=1"></iframe>
+      </figure>
+      <h3>Downloads</h3>
+      <ul>
+        <li><a href="/run/{{ job.id }}/report.html">Proof report (HTML)</a></li>
+        <li><a href="/run/{{ job.id }}/report.json">Proof report (JSON)</a></li>
+        {% if has_faithful_report %}<li><a href="/run/{{ job.id }}/report.html?mode=faithful">Faithful mode proof report (HTML)</a></li>
+        <li><a href="/run/{{ job.id }}/report.json?mode=faithful">Faithful mode proof report (JSON)</a></li>{% endif %}
+        {% if has_module %}<li><a href="/run/{{ job.id }}/module.py">Generated module (logic.py)</a></li>
+        <li><a href="/run/{{ job.id }}/module.zip">Module with runtime, mapping, rules and decisions (zip)</a></li>{% endif %}
+      </ul>
+    {% else %}
+      <p class="error" role="alert">{{ job.error or "Verification did not produce a report." }}</p>
+    {% endif %}
+  {% endif %}
+</section>

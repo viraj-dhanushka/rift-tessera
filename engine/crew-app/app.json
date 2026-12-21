@@ -1,0 +1,33 @@
+{
+  "name": "ghost-in-the-macro",
+  "version": "0.1.0",
+  "displayName": "Ghost in the Macro",
+  "description": "Autopsy an Excel workbook, write its business logic as plain-English rules, and check a Python rewrite against the original workbook recalculated by headless LibreOffice. Adds the ghost MCP server (14 tools) and eight skills.",
+  "author": "Ghost in the Macro",
+  "license": "MIT",
+  "minKiroCrewVersion": "0.13.0",
+  "tags": ["excel", "spreadsheet", "migration", "verification", "mcp"],
+  "skills": [
+    "skills/autopsy",
+    "skills/getting-started",
+    "skills/guardrails",
+    "skills/implement-from-rules",
+    "skills/record-decision",
+    "skills/route-migration",
+    "skills/verify-migration",
+    "skills/write-rules-spec"
+  ],
+  "mcpServers": {
+    "ghost": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "git+https://github.com/viraj-dhanushka/Ghost-in-the-Macro",
+        "ghost-mcp"
+      ]
+    }
+  },
+  "dependencies": {
+    "commands": ["uv"]
+  }
+}

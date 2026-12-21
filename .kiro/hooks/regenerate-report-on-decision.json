@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Regenerate proof report when decisions.yaml changes",
+      "trigger": "PostFileSave",
+      "description": "Regenerates the proof report for a migration when its decisions.yaml is saved.",
+      "matcher": "(^|/)\\.kiro/specs/[^/]+/decisions\\.yaml$",
+      "action": {
+        "type": "command",
+        "command": "scripts/ghost-py scripts/ghost_hook.py report"
+      },
+      "timeout": 300
+    }
+  ]
+}
