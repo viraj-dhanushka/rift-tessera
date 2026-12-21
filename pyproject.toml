@@ -9,6 +9,6 @@ requires-python = ">=3.11"
 license = { text = "MIT" }
 dependencies = ["ghost @ file:./engine", "duckdb", "fastapi", "uvicorn", "jinja2", "pydantic>=2", "pyyaml", "mcp", "pytest", "hypothesis", "httpx"]
 [tool.setuptools.packages.find]
-include = ["wraithboard*", "app*", "mcp*"]
+include = ["wraithboard*", "app*", "mcp_tools*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
