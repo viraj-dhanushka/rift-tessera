@@ -15,7 +15,7 @@ The name also fits the proof layer. The coach's old spreadsheet is rebuilt tile 
 - `engine/`: copy of Ghost in the Macro (workbook ingest, autopsy, formula converter, LibreOffice referee, verifier, mutation check, decisions, report, MCP server, web app, tests). It is the proof layer. Run its tests from `engine/` (see `engine/README.md`).
 - `rifttessera/`: new product code (series board, pool forecast, scouting, importer, prep sheet). Calls `ghost.*`; no spreadsheet logic is reimplemented.
 - `app/`: web UI. `mcp_tools/`: draft tools for Junie/Air. `data/grid/`: GRID aggregates (gitignored; check the data license).
-- `docs/`: plan and design. Start with `docs/PLAN.md`.
+- `docs/`: plan and design. Start with `docs/PLAN.md`, then `docs/FEATURES.md` for the full feature specification.
 - `.kiro/`: steering and hooks (Ghost guardrails still apply).
 
 ## Setup
