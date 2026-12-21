@@ -20,7 +20,7 @@ Angle: take a staff's existing prep workbook, turn it into a live Fearless draft
 PyCharm Pro (core, pytest, debugger), DataSpell (GRID exploration), DataGrip (DuckDB/SQLite), WebStorm (front end), Junie + Air via ACP (parallel agents), Qodana (CI quality gate), MCP in Junie, optional Kotlin/Compose desktop overlay.
 
 ## Schedule
-W1 repo, sample haunted draft workbook, import/autopsy/convert. W2 series board, decisions. W3 GRID aggregates, scouting, forecast. W4 proof report, mutation, MCP, prep sheet. W5 deploy, Qodana, write-up, video, workflow story. W6 buffer.
+W1 repo, sample draft workbook, import/autopsy/convert. W2 series board, decisions. W3 GRID aggregates, scouting, forecast. W4 proof report, mutation, MCP, prep sheet. W5 deploy, Qodana, write-up, video, workflow story. W6 buffer.
 
 ## Demo (3 min)
 Upload messy prep workbook, autopsy flags contradiction, coach rules, Bo5 board with forecast warning, proof report matches sheet, ask Junie "who is left on our mid pool after Game 2?".
