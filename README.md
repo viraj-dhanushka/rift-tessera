@@ -1,4 +1,4 @@
-# Wraithboard
+# Rift Tessera
 
 Fearless Draft and macro scouting for League of Legends coaches, rebuilt from the spreadsheets they already use, with proof.
 
@@ -7,7 +7,7 @@ Entry for the Cloud9 x JetBrains "Sky's The Limit" Hackathon 2026, Category 2 (L
 ## Layout
 
 - `engine/`: copy of Ghost in the Macro (workbook ingest, autopsy, formula converter, LibreOffice referee, verifier, mutation check, decisions, report, MCP server, web app, tests). It is the proof layer. Run its tests from `engine/` (see `engine/README.md`).
-- `wraithboard/`: new product code (series board, pool forecast, scouting, importer, prep sheet). Calls `ghost.*`; no spreadsheet logic is reimplemented.
+- `rifttessera/`: new product code (series board, pool forecast, scouting, importer, prep sheet). Calls `ghost.*`; no spreadsheet logic is reimplemented.
 - `app/`: web UI. `mcp_tools/`: draft tools for Junie/Air. `data/grid/`: GRID aggregates (gitignored; check the data license).
 - `docs/`: plan and design. Start with `docs/PLAN.md`.
 - `.kiro/`: steering and hooks (Ghost guardrails still apply).

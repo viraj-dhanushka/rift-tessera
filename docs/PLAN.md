@@ -1,4 +1,4 @@
-# Wraithboard plan
+# Rift Tessera plan
 
 Deadline: 12 Jan 2027, 11:00 PT. Judged on JetBrains tool use, design, problem solved, originality, clarity of demo. Needs: public MIT repo, working demo, write-up naming JetBrains tools, video <= 3 min. Bonus: "Best AI-Powered Workflow Story".
 
