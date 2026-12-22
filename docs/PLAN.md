@@ -33,7 +33,7 @@ PyCharm (backend, tests, debugger), WebStorm (front end), DataSpell (GRID explor
 
 ## Progress (22 Dec 2026)
 
-Built and tested (45 tests, `pytest`):
+Built and tested (54 tests, `pytest`):
 - F3 core: rule sets as data (`rifttessera/series/rulesets/`), hard/soft/standard locks, `SeriesService` (start game, place in rule-set order, undo/redo, lock, reopen with reason, conflicts, plan-mode branches), champion grid status.
 - F3 Draft Room web UI (`uvicorn app.main:app`):
   - FastAPI JSON API (`app/main.py`) over a library view model (`rifttessera/series/view.py`). The web layer has no draft logic.
@@ -44,6 +44,18 @@ Built and tested (45 tests, `pytest`):
   - Remaining pools for both teams by tier.
   - The demo series is a generated 1-1 Bo5 between Granite Owls and Ember Tide, with Game 3 open.
   - F4 is not built, so the win bar is hidden and says why.
+- Scouting dashboards (`/scout`, view model in `rifttessera/scouting/view.py`):
+  - Every rate is shown as a count with a percentage, and low-sample rates are marked. A source list is included, and patch, date and minimum-sample filters recompute everything. The view is kept in the URL so it can be shared.
+  - Q1 Draft DNA: the top 5 tendencies, bans by and against them by side, first-rotation picks, blind vs counter by role, ban pairs and flex picks.
+  - Q2 Fearless Shift Map:
+    - Summary lines, and picks or bans by game number with low-sample columns marked.
+    - Saved-for-later champions, with the rule shown, and fallbacks when their main pick is gone.
+    - Style drift is shown as "not available" because there is no composition tag file yet.
+  - F5 forecast:
+    - A heatmap for both teams: median comfort picks left (10th–90th percentile) and the first game each player runs short.
+    - A risk list for us and a target list for the opponent.
+    - It shows the seed, runs and model weights, and is labelled "estimate".
+    - It can start from a live series' locked games. Results are cached.
 - F12: append-only series log with JSON Lines export.
 - Pools: validation (unmatched champions, win rate without games) and remaining pool.
 - Generated sample league (`rifttessera/data/sample.py`): 6 fictional teams, 45 hard Fearless series, deterministic per seed, labelled "generated".
@@ -54,8 +66,7 @@ Built and tested (45 tests, `pytest`):
 
 Not built yet:
 - Data: GRID ingest and DuckDB store.
-- Web screens: the scouting dashboards (F1, F2 and F5 on screen).
-- Features: F4 win model, F6 deny recommendations, F7 champion budget planner, F10 pool import, F11 prep sheet, F8, F9, F13, and style drift in F2.
+- Features: F4 win model, F6 deny recommendations, F7 champion budget planner, F10 pool import, F11 prep sheet, F8, F9, F13, and style drift in F2 (needs a composition tag file).
 - Submission: Air setup, Qodana, deployment, write-ups, video.
 
 ## Demo (3 min)

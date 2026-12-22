@@ -1,0 +1,45 @@
+// Shared helpers for the Rift Tessera pages: a tiny DOM builder, the JSON API client and toasts.
+
+export type Child = Node | string | number | null | undefined | false;
+export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, unknown> = {}, ...kids: Child[]): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === "class") el.className = String(v);
+    else if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2), v as EventListener);
+    else if (v === true) el.setAttribute(k, "");
+    else el.setAttribute(k, String(v));
+  }
+  for (const kid of kids) {
+    if (kid === null || kid === undefined || kid === false) continue;
+    el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+export function fill(el: HTMLElement, ...kids: Child[]): void {
+  el.replaceChildren();
+  for (const k of kids) if (k !== null && k !== undefined && k !== false) el.append(k instanceof Node ? k : String(k));
+}
+export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...init });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const detail = (body as { detail?: unknown }).detail;
+    throw new Error(typeof detail === "string" ? detail : Array.isArray(detail) ? detail.map((d: { msg?: string }) => d.msg).join("; ") : `HTTP ${res.status}`);
+  }
+  return body as T;
+}
+export const post = <T>(path: string, data: unknown) => api<T>(path, { method: "POST", body: JSON.stringify(data) });
+
+let toastTimer = 0;
+export function toast(msg: string, ok = false): void {
+  const t = $("toast");
+  t.textContent = msg;
+  t.className = ok ? "toast ok" : "toast";
+  t.hidden = false;
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => { t.hidden = true; }, ok ? 2200 : 5200);
+}

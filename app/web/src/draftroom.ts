@@ -1,5 +1,7 @@
 // Rift Tessera Draft Room (F3, F12 UI). Renders the server's draft view; holds no draft rules itself.
 
+import { $, api, type Child, fill, h, plural, post, toast } from "./common.js";
+
 // ---------- types (mirror rifttessera/series/view.py) ----------
 
 type Side = "blue" | "red";
@@ -59,43 +61,6 @@ const st = {
   busy: false,
 };
 
-// ---------- tiny DOM helper ----------
-
-type Child = Node | string | number | null | undefined | false;
-function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, unknown> = {}, ...kids: Child[]): HTMLElementTagNameMap[K] {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v === undefined || v === null || v === false) continue;
-    if (k === "class") el.className = String(v);
-    else if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2), v as EventListener);
-    else if (v === true) el.setAttribute(k, "");
-    else el.setAttribute(k, String(v));
-  }
-  for (const kid of kids) {
-    if (kid === null || kid === undefined || kid === false) continue;
-    el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
-  }
-  return el;
-}
-const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-function fill(el: HTMLElement, ...kids: Child[]): void {
-  el.replaceChildren();
-  for (const k of kids) if (k !== null && k !== undefined && k !== false) el.append(k instanceof Node ? k : String(k));
-}
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-
-// ---------- API ----------
-
-async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...init });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const detail = (body as { detail?: unknown }).detail;
-    throw new Error(typeof detail === "string" ? detail : Array.isArray(detail) ? detail.map((d: { msg?: string }) => d.msg).join("; ") : `HTTP ${res.status}`);
-  }
-  return body as T;
-}
-const post = <T>(path: string, data: unknown) => api<T>(path, { method: "POST", body: JSON.stringify(data) });
 
 async function load(seriesId = st.seriesId, game: number | null = st.viewing, us?: string): Promise<void> {
   const q = new URLSearchParams();
@@ -130,15 +95,6 @@ async function act(fn: () => Promise<View>, ok?: string): Promise<void> {
   }
 }
 
-let toastTimer = 0;
-function toast(msg: string, ok = false): void {
-  const t = $("toast");
-  t.textContent = msg;
-  t.className = ok ? "toast ok" : "toast";
-  t.hidden = false;
-  window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => { t.hidden = true; }, ok ? 2200 : 5200);
-}
 
 // ---------- derived ----------
 
@@ -253,7 +209,11 @@ function renderStrip(v: View): void {
   }
   fill($("game-tabs"), ...tabs);
 
-  const actions: HTMLElement[] = [];
+  const scoutQ = new URLSearchParams({ team: v.series.them, us: v.series.us, series: v.series.id });
+  ($("nav-scout") as HTMLAnchorElement).href = `/scout?${new URLSearchParams({ team: v.series.them, us: v.series.us })}`;
+  const actions: HTMLElement[] = [
+    h("a", { class: "btn ghost", href: `/scout?${scoutQ}#forecast`, title: "Pool forecast for both teams, starting after this series' locked games" }, "Pool forecast"),
+  ];
   if (v.can_start_game) {
     actions.push(h("button", { class: "btn primary", type: "button", onclick: () => startGameDialog(v) }, `Start Game ${v.next_game}`));
   }

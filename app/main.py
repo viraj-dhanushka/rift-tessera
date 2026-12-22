@@ -1,4 +1,5 @@
-"""Rift Tessera web app: a thin JSON API over rifttessera.series plus the Draft Room page.
+"""Rift Tessera web app: a thin JSON API over the rifttessera library, plus the Draft Room
+and Scouting pages.
 
 Run: uvicorn app.main:app --reload   (then open http://127.0.0.1:8000)
 
@@ -17,6 +18,11 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from rifttessera.data.sample import SampleData, generate
+from rifttessera.forecast.simulate import run_forecast
+from rifttessera.scouting.common import DEFAULT_MIN_SAMPLE
+from rifttessera.scouting.shift import shift_map
+from rifttessera.scouting.tendencies import draft_dna
+from rifttessera.scouting.view import dna_view, filter_options, forecast_view, make_filter, shift_view
 from rifttessera.series.auditlog import AuditLog
 from rifttessera.series.models import ROLES, MatchRecord, Player, PoolEntry, Team
 from rifttessera.series.rules import FEARLESS_MODES, RuleSetError, builtin_ruleset
@@ -37,6 +43,7 @@ class AppState:
         self.pools: dict[str, tuple[PoolEntry, ...]] = dict(self.sample.pools)
         self.us: dict[str, str] = {}
         self.labels: dict[str, str] = {}
+        self.forecasts: dict[tuple, dict[str, Any]] = {}
         self._build_demo()
 
     def _build_demo(self) -> None:
@@ -112,6 +119,11 @@ def _view(series_id: str, game: int | None, us: str | None = None) -> dict[str, 
 @app.get("/", include_in_schema=False)
 def index() -> FileResponse:
     return FileResponse(STATIC / "index.html")
+
+
+@app.get("/scout", include_in_schema=False)
+def scout_page() -> FileResponse:
+    return FileResponse(STATIC / "scout.html")
 
 
 # ----- reference data -----
@@ -263,3 +275,72 @@ def log_export(series_id: str) -> PlainTextResponse:
         text = state.service.log.export_jsonl(series_id)
     return PlainTextResponse(text, media_type="application/x-ndjson",
                              headers={"Content-Disposition": f'attachment; filename="{series_id}-log.jsonl"'})
+
+
+# ----- scouting (F1, F2) and forecast (F5) -----
+
+def _sample_team(name: str) -> Team:
+    for t in state.sample.teams:
+        if t.name == name:
+            return t
+    raise HTTPException(status_code=404, detail=f"no scouting data for team {name!r}")
+
+
+@app.get("/api/scout")
+def scout(team: str, patch: list[str] | None = Query(default=None), since: str | None = None,
+          until: str | None = None, min_sample: int = Query(default=DEFAULT_MIN_SAMPLE, ge=1, le=50)) -> dict[str, Any]:
+    """Draft DNA and Fearless Shift Map for one team, from the filtered games only."""
+    _sample_team(team)
+    flt = make_filter(patch, since, until)
+    matches = state.sample.matches
+    dna = draft_dna(matches, team, flt, min_sample)
+    sm = shift_map(matches, team, flt, min_sample)
+    return {
+        "team": team,
+        "data_source": {"label": "generated", "seed": state.sample.seed,
+                        "text": "Generated sample data. Not real match data."},
+        "filter": {"patches": list(flt.patches) if flt.patches else None, "since": flt.since,
+                   "until": flt.until, "min_sample": min_sample},
+        "options": filter_options(matches, team),
+        "dna": dna_view(dna),
+        "shift": shift_view(sm),
+    }
+
+
+@app.get("/api/forecast")
+def forecast(us: str | None = None, them: str | None = None, series: str | None = None,
+             format: str = "bo5", ruleset: str = "hard_fearless",
+             seed: int = Query(default=1, ge=0, le=2**31 - 1), runs: int = Query(default=2000, ge=100, le=5000),
+             threshold: int = Query(default=2, ge=1, le=5)) -> dict[str, Any]:
+    """Pool exhaustion forecast for both teams. With `series`, starts from that series' locked games."""
+    played: tuple = ()
+    with state.lock:
+        if series:
+            s = _run(state.service.get, series)
+            rs = state.service.ruleset(series)
+            fmt = s.format
+            mine = state.us.get(series, s.team_a.name)
+            teams = (s.team(mine), s.team(s.opponent_of(mine)))
+            for g in s.games:  # only the unbroken run of locked games counts as played
+                if not g.locked:
+                    break
+                played += (g,)
+            context = {"series": series, "played": len(played)}
+        else:
+            if not us or not them or us == them:
+                raise HTTPException(status_code=422, detail="choose two different teams, or a series")
+            teams = (_sample_team(us), _sample_team(them))
+            rs = _run(builtin_ruleset, ruleset)
+            fmt = format
+            context = {"series": None, "played": 0}
+        if fmt not in ("bo1", "bo3", "bo5"):
+            raise HTTPException(status_code=422, detail=f"unknown format {fmt!r}")
+        pools = dict(state.pools)
+    key = (tuple(t.name for t in teams), rs.name, fmt, seed, runs, threshold,
+           tuple((g.number, g.actions) for g in played))
+    if key not in state.forecasts:
+        fc = run_forecast(teams, pools, rs, fmt, seed=seed, n_sims=runs, threshold=threshold, played=played)
+        if len(state.forecasts) > 64:
+            state.forecasts.clear()
+        state.forecasts[key] = forecast_view(fc, [t.name for t in teams])
+    return {**state.forecasts[key], **context, "data_source": {"label": "generated", "seed": state.sample.seed}}

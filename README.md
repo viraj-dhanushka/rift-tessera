@@ -35,7 +35,13 @@ python3 -m venv .venv && .venv/bin/pip install -e .
 .venv/bin/uvicorn app.main:app
 ```
 
-Then open http://127.0.0.1:8000 for the Draft Room. It opens on a demo Bo5 that uses generated sample data: Games 1 and 2 are locked and Game 3 is ready to draft. No GRID data, login or API keys are needed.
+Then open http://127.0.0.1:8000. No GRID data, login or API keys are needed; everything runs on generated sample data, labelled as such.
+
+- **Draft Room** (`/`): opens on a demo Bo5 with Games 1 and 2 locked and Game 3 ready to draft.
+- **Scouting** (`/scout`): has three sections.
+  - Opponent Draft DNA answers Q1.
+  - The Fearless Shift Map answers Q2.
+  - The pool forecast covers both teams. It can start from the live series' locked games. The Draft Room's "Pool forecast" button opens it that way.
 
 Draft Room keys: `/` search, `Enter` place, arrow keys move, `Alt`+`1`–`5` choose the pick's role, `Ctrl/⌘`+`Z` undo, `Ctrl/⌘`+`Shift`+`Z` redo.
 
@@ -47,7 +53,7 @@ Other commands:
 cd app/web && npm install && npm run build                    # rebuild the front end after editing app/web/src
 ```
 
-The front end is TypeScript in `app/web/src`, compiled to `app/static/draftroom.js`. The compiled file is committed so the app runs without Node.
+The front end is TypeScript in `app/web/src`, compiled to `app/static/*.js`. The compiled file is committed so the app runs without Node.
 
 ## JetBrains tools
 

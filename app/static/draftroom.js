@@ -1,5 +1,5 @@
-"use strict";
 // Rift Tessera Draft Room (F3, F12 UI). Renders the server's draft view; holds no draft rules itself.
+import { $, api, fill, h, plural, post, toast } from "./common.js";
 // ---------- state ----------
 const ROLES = ["top", "jungle", "mid", "bot", "support"];
 const STATUS_TEXT = {
@@ -23,46 +23,6 @@ const st = {
     hover: null,
     busy: false,
 };
-function h(tag, attrs = {}, ...kids) {
-    const el = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs)) {
-        if (v === undefined || v === null || v === false)
-            continue;
-        if (k === "class")
-            el.className = String(v);
-        else if (k.startsWith("on") && typeof v === "function")
-            el.addEventListener(k.slice(2), v);
-        else if (v === true)
-            el.setAttribute(k, "");
-        else
-            el.setAttribute(k, String(v));
-    }
-    for (const kid of kids) {
-        if (kid === null || kid === undefined || kid === false)
-            continue;
-        el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
-    }
-    return el;
-}
-const $ = (id) => document.getElementById(id);
-function fill(el, ...kids) {
-    el.replaceChildren();
-    for (const k of kids)
-        if (k !== null && k !== undefined && k !== false)
-            el.append(k instanceof Node ? k : String(k));
-}
-const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
-// ---------- API ----------
-async function api(path, init) {
-    const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...init });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) {
-        const detail = body.detail;
-        throw new Error(typeof detail === "string" ? detail : Array.isArray(detail) ? detail.map((d) => d.msg).join("; ") : `HTTP ${res.status}`);
-    }
-    return body;
-}
-const post = (path, data) => api(path, { method: "POST", body: JSON.stringify(data) });
 async function load(seriesId = st.seriesId, game = st.viewing, us) {
     const q = new URLSearchParams();
     if (game !== null)
@@ -101,15 +61,6 @@ async function act(fn, ok) {
     finally {
         st.busy = false;
     }
-}
-let toastTimer = 0;
-function toast(msg, ok = false) {
-    const t = $("toast");
-    t.textContent = msg;
-    t.className = ok ? "toast ok" : "toast";
-    t.hidden = false;
-    window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => { t.hidden = true; }, ok ? 2200 : 5200);
 }
 // ---------- derived ----------
 function visibleTiles(v) {
@@ -216,7 +167,11 @@ function renderStrip(v) {
         }, h("span", { class: "gt-n" }, `Game ${n}${g.locked ? " 🔒" : ""}`), h("span", { class: "gt-s" }, status)));
     }
     fill($("game-tabs"), ...tabs);
-    const actions = [];
+    const scoutQ = new URLSearchParams({ team: v.series.them, us: v.series.us, series: v.series.id });
+    $("nav-scout").href = `/scout?${new URLSearchParams({ team: v.series.them, us: v.series.us })}`;
+    const actions = [
+        h("a", { class: "btn ghost", href: `/scout?${scoutQ}#forecast`, title: "Pool forecast for both teams, starting after this series' locked games" }, "Pool forecast"),
+    ];
     if (v.can_start_game) {
         actions.push(h("button", { class: "btn primary", type: "button", onclick: () => startGameDialog(v) }, `Start Game ${v.next_game}`));
     }
