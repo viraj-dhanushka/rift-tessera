@@ -31,6 +31,20 @@ PyCharm (backend, tests, debugger), WebStorm (front end), DataSpell (GRID explor
 - **Week 2 (29 Dec to 4 Jan).** F1 and F2 on GRID and sample data. Draft Room UI. Forecast (F5). Train the first win model in DataSpell (F4).
 - **Week 3 (5 to 11 Jan).** Win bar in the UI, deny recommendations (F6), champion budget (F7) if time allows, prep sheet (F11). Deploy the demo, Qodana, README, write-ups, video, workflow story. Submit by 11 Jan.
 
+## Progress (22 Dec 2026)
+
+Built and tested (35 tests, `pytest`), library only, no UI yet:
+- F3 core: rule sets as data (`rifttessera/series/rulesets/`), hard/soft/standard locks, `SeriesService` (start game, place in rule-set order, undo/redo, lock, reopen with reason, conflicts, plan-mode branches), champion grid status.
+- F12: append-only series log with JSON Lines export.
+- Pools: validation (unmatched champions, win rate without games) and remaining pool.
+- Generated sample league (`rifttessera/data/sample.py`): 6 fictional teams, 45 hard Fearless series, deterministic per seed, labelled "generated".
+- F1 Opponent Draft DNA: bans by and against, first-rotation picks, flex picks, blind/counter by role, ban pairs, top 5 tendencies with sample filtering.
+- F2 Fearless Shift Map: priorities by game number, "saved for later" with the rule shown, fallbacks when a primary is gone.
+- F5 forecast for both teams with risk lists (2,000-run Bo5 in about 1.2 s).
+- `python -m rifttessera.brief "<team>"` prints a text brief from sample data.
+
+Not built yet: GRID ingest and DuckDB store, web UI (Draft Room, dashboards), F4 win model, F6 deny recommendations, F7 champion budget planner, F10 pool import, F11 prep sheet, F8, F9, F13, style drift in F2, Air setup, Qodana, deployment, write-ups, video.
+
 ## Demo (3 min)
 
 Problem setup; Opponent Draft DNA (Q1); Fearless Shift Map (Q2); Draft Room with Games 1 and 2 locked and the win bar moving; deny recommendation and opponent target list; champion budget branches; prep sheet and a short IDE clip. Details in `docs/FEATURES.md` section 10.

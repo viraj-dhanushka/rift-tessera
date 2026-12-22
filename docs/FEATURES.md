@@ -119,7 +119,7 @@ Each feature lists purpose, behaviour, acceptance criteria (EARS style), data an
 - Undo and redo within the current game. Reopening a locked game requires a reason, which is logged (F12).
 - Keyboard-first input: type to search a champion, Enter to place it.
 
-**Rule sets** (data files under `rulesets/`):
+**Rule sets** (data files under `rifttessera/series/rulesets/`):
 - `hard_fearless`: a champion picked in an earlier game is unavailable to both teams for the rest of the series.
 - `soft_fearless`: a champion picked earlier is unavailable only to the team that picked it.
 - `standard`: no series locks.
@@ -345,7 +345,7 @@ rifttessera/pools/       F10: import, editor, export
 rifttessera/prepsheet/   F11
 app/                     web UI (FastAPI backend, TypeScript front end)
 mcp_tools/               F13
-rulesets/                rule set data files
+rifttessera/series/rulesets/  rule set data files
 ```
 
 ## 8. JetBrains tools: concrete use

@@ -20,7 +20,7 @@ Insights are shown visually on screen. Agent or chat access (F13) is secondary.
 2. **Show the evidence.** Every rate shows its count and sample size ("7/10 games"), patch range and source. A rate below the minimum sample setting is marked "low sample" and is never ranked on.
 3. **Predictions are estimates.** Every forecast or probability shows its seed, number of runs or model version. Never claim to predict actual picks.
 4. **Deterministic.** The same inputs, seed and model version give the same output. No timestamps or unseeded randomness in computed results.
-5. **Rules are data.** Fearless rule sets live in `rulesets/` with a source and effective date. A missing field stays "not set"; never apply a default silently.
+5. **Rules are data.** Fearless rule sets live in `rifttessera/series/rulesets/` with a source and effective date. A missing field stays "not set"; never apply a default silently.
 6. **No feature leakage.** The win model uses only information known at the current draft step.
 7. **Sample data is generated.** Sample data comes from committed scripts and is labelled "generated". Do not hand-edit sample files.
 8. **GRID data stays out of git.** It lives under `data/grid/` (gitignored). Commit only aggregates the data license allows.
@@ -47,7 +47,7 @@ rifttessera/pools/       F10
 rifttessera/prepsheet/   F11
 app/                     web UI
 mcp_tools/               F13
-rulesets/                rule set data files
+rifttessera/series/rulesets/  rule set data files
 ```
 
 Front ends (web, MCP) contain no draft or scouting logic. They call `rifttessera.*`.

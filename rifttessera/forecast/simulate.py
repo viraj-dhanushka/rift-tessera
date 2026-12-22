@@ -1,0 +1,223 @@
+"""F5 Pool Exhaustion Forecast: seeded simulation of how each player's pool shrinks over a series.
+
+The forecast assumes the series goes the full distance, so it answers "if there is a Game N,
+what is left at its start?". It is an estimate, not a prediction of actual picks.
+"""
+from __future__ import annotations
+
+import random
+import statistics
+from dataclasses import dataclass, field
+from typing import Mapping, Sequence
+
+from rifttessera.series.models import FORMAT_GAMES, Game, PoolEntry, Team, Tier
+from rifttessera.series.rules import RuleSet
+
+
+@dataclass(frozen=True)
+class PickModel:
+    """How simulated teams pick and ban. Shown next to every forecast."""
+    comfort_weight: float = 6.0
+    playable_weight: float = 2.5
+    emergency_weight: float = 0.7
+    bans_per_team: int = 5  # bans aimed at the opponent's remaining pool each game
+
+    def weight(self, tier: Tier) -> float:
+        return {Tier.COMFORT: self.comfort_weight, Tier.PLAYABLE: self.playable_weight,
+                Tier.EMERGENCY: self.emergency_weight}[tier]
+
+
+@dataclass(frozen=True)
+class GameOutlook:
+    game: int
+    comfort_median: float
+    comfort_p10: float
+    comfort_p90: float
+    total_median: float          # all tiers
+    out_of_pool: float           # share of runs where the player had nothing left from their pool to pick
+
+
+@dataclass(frozen=True)
+class PlayerForecast:
+    team: str
+    player: str
+    role: str
+    pool_size: int
+    games: tuple[GameOutlook, ...]
+    first_short_game: int | None  # first game whose median comfort count is below the threshold
+
+    @property
+    def has_pool(self) -> bool:
+        return self.pool_size > 0
+
+
+@dataclass(frozen=True)
+class RiskItem:
+    team: str
+    player: str
+    role: str
+    game: int
+    comfort_median: float
+    text: str
+
+
+@dataclass(frozen=True)
+class ForecastResult:
+    label: str
+    seed: int
+    n_sims: int
+    threshold: int
+    ruleset: str
+    format: str
+    start_game: int
+    model: PickModel
+    players: tuple[PlayerForecast, ...]
+    no_pool: tuple[str, ...] = field(default=())
+
+    def for_team(self, team: str) -> tuple[PlayerForecast, ...]:
+        return tuple(p for p in self.players if p.team == team)
+
+
+def run_forecast(teams: tuple[Team, Team], pools: Mapping[str, Sequence[PoolEntry]], ruleset: RuleSet,
+                 fmt: str, seed: int, n_sims: int = 2000, threshold: int = 2,
+                 model: PickModel = PickModel(), played: Sequence[Game] = ()) -> ForecastResult:
+    mode = ruleset.require("fearless_mode")
+    max_games = FORMAT_GAMES[fmt]
+    names = tuple(t.name for t in teams)
+    start = len(played) + 1
+    rnd = random.Random(seed)
+
+    # Pools per (team, player), as (champion, tier) lists in a fixed order.
+    player_pool: dict[tuple[str, str], list[tuple[str, Tier]]] = {}
+    no_pool = []
+    for t in teams:
+        for p in t.players:
+            entries = sorted({(e.champion, e.tier) for e in pools.get(t.name, ()) if e.player == p.name})
+            player_pool[(t.name, p.name)] = entries
+            if not entries:
+                no_pool.append(f"{t.name}: {p.name}")
+
+    base_locked = _locks_from(played, mode, names)
+    # samples[(team, player)][game] -> list of (comfort, total, out_of_pool)
+    samples: dict[tuple[str, str], dict[int, list[tuple[int, int, bool]]]] = {
+        k: {g: [] for g in range(start, max_games + 1)} for k in player_pool}
+
+    for _ in range(n_sims):
+        locked = {n: set(base_locked[n]) for n in names}
+        for g in range(start, max_games + 1):
+            used: set[str] = set()
+            # Bans: each team bans from what the opponent has left.
+            for i, t in enumerate(teams):
+                opp = teams[1 - i]
+                cands = [(c, model.weight(tier)) for p in opp.players
+                         for c, tier in player_pool[(opp.name, p.name)] if c not in locked[opp.name]]
+                for c in _sample_without_replacement(rnd, cands, model.bans_per_team, used):
+                    used.add(c)
+            picks: list[tuple[str, str]] = []
+            out_flags: dict[tuple[str, str], bool] = {}
+            order = [(t, p) for p in range(5) for t in teams]
+            rnd.shuffle(order)
+            for t, idx in order:
+                if idx >= len(t.players):
+                    continue
+                p = t.players[idx]
+                key = (t.name, p.name)
+                if not player_pool[key]:
+                    continue
+                cands = [(c, model.weight(tier)) for c, tier in player_pool[key]
+                         if c not in used and c not in locked[t.name]]
+                out_flags[key] = not cands
+                if cands:
+                    c = _weighted(rnd, cands)
+                    used.add(c)
+                    picks.append((t.name, c))
+            for key, entries in player_pool.items():
+                if not entries:
+                    continue
+                team = key[0]
+                comfort = sum(1 for c, tier in entries if tier is Tier.COMFORT and c not in locked[team])
+                total = sum(1 for c, _ in entries if c not in locked[team])
+                samples[key][g].append((comfort, total, out_flags.get(key, False)))
+            for team, c in picks:
+                if mode == "hard_fearless":
+                    for n in names:
+                        locked[n].add(c)
+                elif mode == "soft_fearless":
+                    locked[team].add(c)
+
+    players = []
+    for t in teams:
+        for p in t.players:
+            key = (t.name, p.name)
+            outlooks = []
+            first_short = None
+            if player_pool[key]:
+                for g in range(start, max_games + 1):
+                    rows = samples[key][g]
+                    comforts = sorted(r[0] for r in rows)
+                    med = statistics.median(comforts)
+                    outlooks.append(GameOutlook(
+                        g, med, _quantile(comforts, 0.1), _quantile(comforts, 0.9),
+                        statistics.median(r[1] for r in rows), round(sum(r[2] for r in rows) / len(rows), 3)))
+                    if first_short is None and med < threshold:
+                        first_short = g
+            players.append(PlayerForecast(t.name, p.name, p.role, len(player_pool[key]), tuple(outlooks), first_short))
+
+    return ForecastResult("estimate", seed, n_sims, threshold, ruleset.name, fmt, start, model,
+                          tuple(players), tuple(no_pool))
+
+
+def risk_list(result: ForecastResult, team: str) -> list[RiskItem]:
+    """Players whose comfort pool runs thin, earliest first."""
+    items = []
+    for p in result.for_team(team):
+        if p.first_short_game is None:
+            continue
+        o = next(o for o in p.games if o.game == p.first_short_game)
+        items.append(RiskItem(team, p.player, p.role, o.game, o.comfort_median,
+                              f"{p.player} ({p.role}) has {o.comfort_median:g} comfort pick{'' if o.comfort_median == 1 else 's'} left at the start of "
+                              f"Game {o.game} (median of {result.n_sims} runs, seed {result.seed})"))
+    return sorted(items, key=lambda r: (r.game, r.comfort_median, r.player))
+
+
+def _locks_from(played: Sequence[Game], mode: str, names: tuple[str, ...]) -> dict[str, set[str]]:
+    locked = {n: set() for n in names}
+    for g in played:
+        for a in g.picks():
+            team = g.team_on(a.side)
+            if mode == "hard_fearless":
+                for n in names:
+                    locked[n].add(a.champion)
+            elif mode == "soft_fearless":
+                locked[team].add(a.champion)
+    return locked
+
+
+def _weighted(rnd: random.Random, cands: list[tuple[str, float]]) -> str:
+    x = rnd.random() * sum(w for _, w in cands)
+    for c, w in cands:
+        x -= w
+        if x <= 0:
+            return c
+    return cands[-1][0]
+
+
+def _sample_without_replacement(rnd, cands, k, exclude) -> list[str]:
+    pool = {}
+    for c, w in cands:
+        if c not in exclude:
+            pool[c] = pool.get(c, 0) + w
+    out = []
+    items = sorted(pool.items())
+    for _ in range(min(k, len(items))):
+        c = _weighted(rnd, items)
+        out.append(c)
+        items = [(x, w) for x, w in items if x != c]
+    return out
+
+
+def _quantile(sorted_vals: list[int], q: float) -> float:
+    if not sorted_vals:
+        return 0.0
+    i = min(len(sorted_vals) - 1, max(0, round(q * (len(sorted_vals) - 1))))
+    return float(sorted_vals[i])

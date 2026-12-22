@@ -1,0 +1,28 @@
+name: soft_fearless
+description: A champion picked in an earlier game of the series is unavailable only to the team that picked it. Bans do not carry over.
+fearless_mode: soft_fearless
+# Tournament draft: 3 bans each, 3 picks each, 2 bans each, 2 picks each.
+phase_order:
+  - [ban, blue]
+  - [ban, red]
+  - [ban, blue]
+  - [ban, red]
+  - [ban, blue]
+  - [ban, red]
+  - [pick, blue]
+  - [pick, red]
+  - [pick, red]
+  - [pick, blue]
+  - [pick, blue]
+  - [pick, red]
+  - [ban, red]
+  - [ban, blue]
+  - [ban, red]
+  - [ban, blue]
+  - [pick, red]
+  - [pick, blue]
+  - [pick, blue]
+  - [pick, red]
+bans_carry_over: false
+source: Standard pro tournament draft order. Check the league's current rulebook before using this for a live series.
+effective_date: not set

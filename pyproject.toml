@@ -10,5 +10,7 @@ license = { text = "MIT" }
 dependencies = ["duckdb", "fastapi", "uvicorn", "jinja2", "pydantic>=2", "pyyaml", "mcp", "pytest", "hypothesis", "httpx"]
 [tool.setuptools.packages.find]
 include = ["rifttessera*", "app*", "mcp_tools*"]
+[tool.setuptools.package-data]
+rifttessera = ["**/*.yaml"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
