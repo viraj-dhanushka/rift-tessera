@@ -22,7 +22,12 @@ const st = {
     hl: 0,
     hover: null,
     busy: false,
+    deny: null,
+    denyFor: "", // the view state the deny result was computed for
+    denyOpen: new Set(),
 };
+let denyTimer = 0;
+let denySeq = 0;
 async function load(seriesId = st.seriesId, game = st.viewing, us) {
     const q = new URLSearchParams();
     if (game !== null)
@@ -43,8 +48,107 @@ function setView(v) {
         st.role = null;
     resetHl();
     render();
+    scheduleDeny(v);
     if (!$("log-drawer").hidden)
         void loadLog();
+}
+// ---------- F6: deny recommendations ----------
+function denyKey(v) {
+    return JSON.stringify([v.series.id, v.series.us, v.games.map(g => [g.number, g.locked, g.winner, g.steps_done]),
+        v.game?.actions.map(a => a.champion)]);
+}
+function dismissed() {
+    try {
+        return new Set(JSON.parse(localStorage.getItem(`rt-deny-hidden:${st.seriesId}`) || "[]"));
+    }
+    catch {
+        return new Set();
+    }
+}
+function pinned() {
+    try {
+        return new Set(JSON.parse(localStorage.getItem(`rt-deny-pinned:${st.seriesId}`) || "[]"));
+    }
+    catch {
+        return new Set();
+    }
+}
+function toggleStored(kind, id) {
+    const set = kind === "hidden" ? dismissed() : pinned();
+    if (set.has(id))
+        set.delete(id);
+    else
+        set.add(id);
+    localStorage.setItem(`rt-deny-${kind}:${st.seriesId}`, JSON.stringify([...set]));
+    renderDeny();
+}
+function scheduleDeny(v) {
+    const key = denyKey(v);
+    if (key === st.denyFor)
+        return;
+    st.denyFor = key;
+    window.clearTimeout(denyTimer);
+    renderDeny(true);
+    // Placing several champions quickly should not start a forecast for each one.
+    denyTimer = window.setTimeout(async () => {
+        const seq = ++denySeq;
+        try {
+            const d = await api(`/api/series/${encodeURIComponent(v.series.id)}/deny?us=${encodeURIComponent(v.series.us)}`);
+            if (seq !== denySeq)
+                return;
+            st.deny = d;
+        }
+        catch (e) {
+            if (seq !== denySeq)
+                return;
+            st.deny = null;
+            fill($("deny"), h("p", { class: "muted" }, `Deny recommendations not available: ${e.message}`));
+            return;
+        }
+        renderDeny();
+    }, 350);
+}
+function renderDeny(loading = false) {
+    const el = $("deny");
+    const d = st.deny;
+    const v = st.view;
+    if (!v)
+        return;
+    const head = h("div", { class: "deny-head" }, h("h2", {}, "Fearless deny"), d ? h("span", { class: "muted small" }, h("span", { class: "est" }, d.label), ` Game ${d.game} · forecast ${d.runs} runs, seed ${d.seed} · scouting ${d.scouting_games} games of ${d.them}`) : null, loading ? h("span", { class: "muted small" }, "updating…") : null);
+    if (!d) {
+        fill(el, head, h("p", { class: "muted" }, "Working out what to deny…"));
+        return;
+    }
+    const hidden = dismissed();
+    const pins = pinned();
+    const turn = d.our_turn ? `It is your ${d.our_turn.phase} now.` : `Not your turn: shown for planning.`;
+    const card = (r) => {
+        const id = `${r.kind}:${r.champion}`;
+        const open = st.denyOpen.has(id);
+        return h("li", { class: `deny-card${pins.has(id) ? " pinned" : ""}` }, h("div", { class: "deny-line" }, h("button", { class: "deny-champ", type: "button", title: "Find in the grid", onclick: () => findChampion(r.champion) }, r.champion), r.low_sample ? h("span", { class: "chip warn" }, "low sample") : null, h("span", { class: "deny-actions" }, h("button", { class: "linkish", type: "button", "aria-pressed": String(pins.has(id)), onclick: () => toggleStored("pinned", id) }, pins.has(id) ? "Pinned" : "Pin"), h("button", { class: "linkish", type: "button", onclick: () => toggleStored("hidden", id) }, "Dismiss"))), h("p", { class: "deny-headline" }, r.headline + "."), h("button", { class: "linkish small", type: "button", "aria-expanded": String(open),
+            onclick: () => { if (open)
+                st.denyOpen.delete(id);
+            else
+                st.denyOpen.add(id); renderDeny(); } }, open ? "Hide evidence" : "Evidence"), open ? h("ul", { class: "evidence" }, ...r.evidence.map(e => h("li", {}, e))) : null);
+    };
+    const column = (title, sub, recs, empty) => {
+        const shown = recs.filter(r => !hidden.has(`${r.kind}:${r.champion}`));
+        const sorted = [...shown].sort((a, b) => Number(pins.has(`${b.kind}:${b.champion}`)) - Number(pins.has(`${a.kind}:${a.champion}`)));
+        const nHidden = recs.length - shown.length;
+        return h("div", { class: "deny-col" }, h("h3", {}, title), h("p", { class: "muted small" }, sub), sorted.length ? h("ol", { class: "deny-list" }, ...sorted.map(card)) : h("p", { class: "muted small" }, empty), nHidden ? h("button", { class: "linkish small", type: "button", onclick: () => {
+                localStorage.removeItem(`rt-deny-hidden:${st.seriesId}`);
+                renderDeny();
+            } }, `Show ${nHidden} dismissed`) : null);
+    };
+    fill(el, head, h("p", { class: "small" }, turn, " A pick takes a champion from ", d.them, " for the rest of the series under hard Fearless; a ban lasts one game."), ...d.notes.map(n => h("p", { class: "note small" }, n)), h("div", { class: "deny-cols" }, column("Deny picks", "Ranked by how much more often an opponent player runs short of comfort picks later.", d.picks, "No deny picks."), column("Bans this game", "Ranked by how often they pick it in this game number (or overall when that is thin).", d.bans, "No ban candidates.")));
+}
+function findChampion(name) {
+    const input = $("search");
+    input.value = name;
+    st.query = name;
+    resetHl();
+    renderGrid();
+    input.focus();
 }
 async function act(fn, ok) {
     if (st.busy)

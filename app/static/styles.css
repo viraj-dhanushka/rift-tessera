@@ -387,3 +387,25 @@ svg.calib .pt { fill: var(--gold); fill-opacity: .85; stroke: #1a1405; }
 svg.calib text.n { fill: var(--text); font-size: 10px; }
 .detail strong.up { color: var(--teal); }
 .detail strong.down { color: var(--danger); }
+
+/* ---------- deny recommendations (F6) ---------- */
+.deny { margin-top: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+.deny-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.deny-head h2 { font-size: 15px; margin: 0; }
+.deny-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 8px; }
+@media (max-width: 760px) { .deny-cols { grid-template-columns: 1fr; } }
+.deny-col h3 { font-size: 13px; margin: 4px 0 2px; }
+.deny-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; }
+.deny-card { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--surface-2); }
+.deny-card.pinned { border-color: var(--gold); }
+.deny-line { display: flex; gap: 8px; align-items: center; }
+.deny-champ { background: none; border: 0; padding: 0; color: var(--text); font: 700 13.5px var(--sans, inherit); cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.deny-champ:hover, .deny-champ:focus-visible { text-decoration-color: var(--gold); }
+.deny-actions { margin-left: auto; display: flex; gap: 10px; }
+.deny-headline { margin: 4px 0; font-size: 12.5px; line-height: 1.45; }
+.evidence { margin: 4px 0 0; padding-left: 18px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.linkish { background: none; border: 0; padding: 0; color: var(--muted); font-size: 12px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.linkish:hover, .linkish:focus-visible { color: var(--text); }
+.linkish[aria-pressed="true"] { color: var(--gold); }
+.chip.warn { background: rgba(242, 196, 90, .14); color: var(--gold); border: 1px solid #5c4a1c; font-size: 10.5px; padding: 1px 6px; border-radius: 999px; }
+.note { color: var(--gold); }

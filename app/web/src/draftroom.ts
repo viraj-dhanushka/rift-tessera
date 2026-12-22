@@ -47,6 +47,11 @@ interface ModelCard {
   features: { key: string; label: string; description: string; weight: number }[];
   generator?: { text: string; comfort_edge_points: number; blue_edge_points: number };
 }
+interface DenyRec { kind: "pick" | "ban"; champion: string; score: number; headline: string; evidence: string[]; low_sample: boolean; }
+interface DenyView {
+  label: string; game: number; us: string; them: string; fearless_mode: string; seed: number; runs: number;
+  notes: string[]; our_turn: { phase: string } | null; scouting_games: number; picks: DenyRec[]; bans: DenyRec[];
+}
 interface Meta { teams: { name: string; has_pool: boolean }[]; rulesets: RuleSetView[]; formats: string[]; roles: string[]; }
 interface SeriesItem { id: string; format: string; mode: string; teams: string[]; ruleset: string; games: number; label: string; }
 interface LogEntry { seq: number; series_id: string; action: string; detail: string; actor: string; at: string; reason: string | null; }
@@ -75,7 +80,12 @@ const st = {
   hl: 0,
   hover: null as string | null,
   busy: false,
+  deny: null as DenyView | null,
+  denyFor: "",     // the view state the deny result was computed for
+  denyOpen: new Set<string>(),
 };
+let denyTimer = 0;
+let denySeq = 0;
 
 
 async function load(seriesId = st.seriesId, game: number | null = st.viewing, us?: string): Promise<void> {
@@ -95,7 +105,108 @@ function setView(v: View): void {
   if (st.role && v.current_step && !v.current_step.open_roles.includes(st.role)) st.role = null;
   resetHl();
   render();
+  scheduleDeny(v);
   if (!$("log-drawer").hidden) void loadLog();
+}
+
+// ---------- F6: deny recommendations ----------
+
+function denyKey(v: View): string {
+  return JSON.stringify([v.series.id, v.series.us, v.games.map(g => [g.number, g.locked, g.winner, g.steps_done]),
+    v.game?.actions.map(a => a.champion)]);
+}
+
+function dismissed(): Set<string> {
+  try { return new Set(JSON.parse(localStorage.getItem(`rt-deny-hidden:${st.seriesId}`) || "[]") as string[]); }
+  catch { return new Set(); }
+}
+function pinned(): Set<string> {
+  try { return new Set(JSON.parse(localStorage.getItem(`rt-deny-pinned:${st.seriesId}`) || "[]") as string[]); }
+  catch { return new Set(); }
+}
+function toggleStored(kind: "hidden" | "pinned", id: string): void {
+  const set = kind === "hidden" ? dismissed() : pinned();
+  if (set.has(id)) set.delete(id); else set.add(id);
+  localStorage.setItem(`rt-deny-${kind}:${st.seriesId}`, JSON.stringify([...set]));
+  renderDeny();
+}
+
+function scheduleDeny(v: View): void {
+  const key = denyKey(v);
+  if (key === st.denyFor) return;
+  st.denyFor = key;
+  window.clearTimeout(denyTimer);
+  renderDeny(true);
+  // Placing several champions quickly should not start a forecast for each one.
+  denyTimer = window.setTimeout(async () => {
+    const seq = ++denySeq;
+    try {
+      const d = await api<DenyView>(`/api/series/${encodeURIComponent(v.series.id)}/deny?us=${encodeURIComponent(v.series.us)}`);
+      if (seq !== denySeq) return;
+      st.deny = d;
+    } catch (e) {
+      if (seq !== denySeq) return;
+      st.deny = null;
+      fill($("deny"), h("p", { class: "muted" }, `Deny recommendations not available: ${(e as Error).message}`));
+      return;
+    }
+    renderDeny();
+  }, 350);
+}
+
+function renderDeny(loading = false): void {
+  const el = $("deny");
+  const d = st.deny;
+  const v = st.view;
+  if (!v) return;
+  const head = h("div", { class: "deny-head" },
+    h("h2", {}, "Fearless deny"),
+    d ? h("span", { class: "muted small" }, h("span", { class: "est" }, d.label),
+      ` Game ${d.game} · forecast ${d.runs} runs, seed ${d.seed} · scouting ${d.scouting_games} games of ${d.them}`) : null,
+    loading ? h("span", { class: "muted small" }, "updating…") : null);
+  if (!d) { fill(el, head, h("p", { class: "muted" }, "Working out what to deny…")); return; }
+  const hidden = dismissed();
+  const pins = pinned();
+  const turn = d.our_turn ? `It is your ${d.our_turn.phase} now.` : `Not your turn: shown for planning.`;
+  const card = (r: DenyRec) => {
+    const id = `${r.kind}:${r.champion}`;
+    const open = st.denyOpen.has(id);
+    return h("li", { class: `deny-card${pins.has(id) ? " pinned" : ""}` },
+      h("div", { class: "deny-line" },
+        h("button", { class: "deny-champ", type: "button", title: "Find in the grid", onclick: () => findChampion(r.champion) }, r.champion),
+        r.low_sample ? h("span", { class: "chip warn" }, "low sample") : null,
+        h("span", { class: "deny-actions" },
+          h("button", { class: "linkish", type: "button", "aria-pressed": String(pins.has(id)), onclick: () => toggleStored("pinned", id) }, pins.has(id) ? "Pinned" : "Pin"),
+          h("button", { class: "linkish", type: "button", onclick: () => toggleStored("hidden", id) }, "Dismiss"))),
+      h("p", { class: "deny-headline" }, r.headline + "."),
+      h("button", { class: "linkish small", type: "button", "aria-expanded": String(open),
+        onclick: () => { if (open) st.denyOpen.delete(id); else st.denyOpen.add(id); renderDeny(); } }, open ? "Hide evidence" : "Evidence"),
+      open ? h("ul", { class: "evidence" }, ...r.evidence.map(e => h("li", {}, e))) : null);
+  };
+  const column = (title: string, sub: string, recs: DenyRec[], empty: string) => {
+    const shown = recs.filter(r => !hidden.has(`${r.kind}:${r.champion}`));
+    const sorted = [...shown].sort((a, b) => Number(pins.has(`${b.kind}:${b.champion}`)) - Number(pins.has(`${a.kind}:${a.champion}`)));
+    const nHidden = recs.length - shown.length;
+    return h("div", { class: "deny-col" }, h("h3", {}, title), h("p", { class: "muted small" }, sub),
+      sorted.length ? h("ol", { class: "deny-list" }, ...sorted.map(card)) : h("p", { class: "muted small" }, empty),
+      nHidden ? h("button", { class: "linkish small", type: "button", onclick: () => {
+        localStorage.removeItem(`rt-deny-hidden:${st.seriesId}`); renderDeny(); } }, `Show ${nHidden} dismissed`) : null);
+  };
+  fill(el, head,
+    h("p", { class: "small" }, turn, " A pick takes a champion from ", d.them, " for the rest of the series under hard Fearless; a ban lasts one game."),
+    ...d.notes.map(n => h("p", { class: "note small" }, n)),
+    h("div", { class: "deny-cols" },
+      column("Deny picks", "Ranked by how much more often an opponent player runs short of comfort picks later.", d.picks, "No deny picks."),
+      column("Bans this game", "Ranked by how often they pick it in this game number (or overall when that is thin).", d.bans, "No ban candidates.")));
+}
+
+function findChampion(name: string): void {
+  const input = $<HTMLInputElement>("search");
+  input.value = name;
+  st.query = name;
+  resetHl();
+  renderGrid();
+  input.focus();
 }
 
 async function act(fn: () => Promise<View>, ok?: string): Promise<void> {

@@ -8,7 +8,7 @@ from __future__ import annotations
 import random
 import statistics
 from dataclasses import dataclass, field
-from typing import Mapping, Sequence
+from typing import Iterable, Mapping, Sequence
 
 from rifttessera.series.models import FORMAT_GAMES, Game, PoolEntry, Team, Tier
 from rifttessera.series.rules import RuleSet
@@ -34,6 +34,8 @@ class GameOutlook:
     comfort_p10: float
     comfort_p90: float
     total_median: float          # all tiers
+    comfort_mean: float          # finer-grained than the median; used to compare scenarios (F6)
+    short_share: float           # share of runs with fewer comfort picks than the threshold
     out_of_pool: float           # share of runs where the player had nothing left from their pool to pick
 
 
@@ -80,11 +82,19 @@ class ForecastResult:
 
 def run_forecast(teams: tuple[Team, Team], pools: Mapping[str, Sequence[PoolEntry]], ruleset: RuleSet,
                  fmt: str, seed: int, n_sims: int = 2000, threshold: int = 2,
-                 model: PickModel = PickModel(), played: Sequence[Game] = ()) -> ForecastResult:
+                 model: PickModel = PickModel(), played: Sequence[Game] = (),
+                 start_game: int | None = None,
+                 extra_locks: Mapping[str, Iterable[str]] | None = None,
+                 already_picked: Mapping[str, Iterable[str]] | None = None) -> ForecastResult:
+    """`played` games lock their picks by the rule set. `extra_locks` adds champions locked per team
+    (for example picks in a game still being drafted, or a hypothetical pick). `start_game` defaults
+    to the game after the played ones. `already_picked` names, per team, the players who have
+    already picked in `start_game` (a game in progress); they do not pick again in that game."""
+    done = {t: set(ps) for t, ps in (already_picked or {}).items()}
     mode = ruleset.require("fearless_mode")
     max_games = FORMAT_GAMES[fmt]
     names = tuple(t.name for t in teams)
-    start = len(played) + 1
+    start = start_game if start_game is not None else len(played) + 1
     rnd = random.Random(seed)
 
     # Pools per (team, player), as (champion, tier) lists in a fixed order.
@@ -98,6 +108,9 @@ def run_forecast(teams: tuple[Team, Team], pools: Mapping[str, Sequence[PoolEntr
                 no_pool.append(f"{t.name}: {p.name}")
 
     base_locked = _locks_from(played, mode, names)
+    for team, champs in (extra_locks or {}).items():
+        if team in base_locked:
+            base_locked[team].update(champs)
     # samples[(team, player)][game] -> list of (comfort, total, out_of_pool)
     samples: dict[tuple[str, str], dict[int, list[tuple[int, int, bool]]]] = {
         k: {g: [] for g in range(start, max_games + 1)} for k in player_pool}
@@ -122,7 +135,7 @@ def run_forecast(teams: tuple[Team, Team], pools: Mapping[str, Sequence[PoolEntr
                     continue
                 p = t.players[idx]
                 key = (t.name, p.name)
-                if not player_pool[key]:
+                if not player_pool[key] or (g == start and p.name in done.get(t.name, ())):
                     continue
                 cands = [(c, model.weight(tier)) for c, tier in player_pool[key]
                          if c not in used and c not in locked[t.name]]
@@ -158,7 +171,9 @@ def run_forecast(teams: tuple[Team, Team], pools: Mapping[str, Sequence[PoolEntr
                     med = statistics.median(comforts)
                     outlooks.append(GameOutlook(
                         g, med, _quantile(comforts, 0.1), _quantile(comforts, 0.9),
-                        statistics.median(r[1] for r in rows), round(sum(r[2] for r in rows) / len(rows), 3)))
+                        statistics.median(r[1] for r in rows), round(sum(comforts) / len(comforts), 3),
+                        round(sum(1 for c in comforts if c < threshold) / len(comforts), 3),
+                        round(sum(r[2] for r in rows) / len(rows), 3)))
                     if first_short is None and med < threshold:
                         first_short = g
             players.append(PlayerForecast(t.name, p.name, p.role, len(player_pool[key]), tuple(outlooks), first_short))

@@ -80,7 +80,7 @@ def forecast_view(fc: ForecastResult, teams: Sequence[str]) -> dict[str, Any]:
             "players": [{"player": p.player, "role": p.role, "pool_size": p.pool_size, "has_pool": p.has_pool,
                          "first_short_game": p.first_short_game,
                          "games": [{"game": o.game, "comfort_median": o.comfort_median, "comfort_p10": o.comfort_p10,
-                                    "comfort_p90": o.comfort_p90, "total_median": o.total_median,
+                                    "comfort_p90": o.comfort_p90, "total_median": o.total_median, "comfort_mean": o.comfort_mean, "short_share": o.short_share,
                                     "out_of_pool": o.out_of_pool} for o in p.games]}
                         for p in fc.for_team(t)],
             "risks": [r.text for r in risk_list(fc, t)],

@@ -22,6 +22,7 @@ from rifttessera.data import sample as sample_module
 from rifttessera.forecast.simulate import run_forecast
 from rifttessera.model.live import live_estimate
 from rifttessera.model.win import WinModel, train as train_win_model
+from rifttessera.recommend.deny import deny_recommendations
 from rifttessera.scouting.common import DEFAULT_MIN_SAMPLE
 from rifttessera.scouting.shift import shift_map
 from rifttessera.scouting.tendencies import draft_dna
@@ -47,6 +48,7 @@ class AppState:
         self.us: dict[str, str] = {}
         self.labels: dict[str, str] = {}
         self.forecasts: dict[tuple, dict[str, Any]] = {}
+        self.denies: dict[tuple, dict[str, Any]] = {}
         self.win: WinModel | None = None
         self.win_error = ""
         try:
@@ -360,6 +362,48 @@ def forecast(us: str | None = None, them: str | None = None, series: str | None 
             state.forecasts.clear()
         state.forecasts[key] = forecast_view(fc, [t.name for t in teams])
     return {**state.forecasts[key], **context, "data_source": {"label": "generated", "seed": state.sample.seed}}
+
+
+# ----- deny recommendations (F6) -----
+
+@app.get("/api/series/{series_id}/deny")
+def deny(series_id: str, us: str | None = None, seed: int = Query(default=1, ge=0, le=2**31 - 1),
+         runs: int = Query(default=400, ge=100, le=2000)) -> dict[str, Any]:
+    """Fearless deny picks and bans for the open (or next) game, from our side of the series."""
+    view = _view(series_id, None, us)
+    with state.lock:
+        s = state.service.get(series_id)
+        perspective = state.us[series_id]
+        them = s.opponent_of(perspective)
+        key = (series_id, perspective, seed, runs, s.games, tuple(sorted(state.pools.items())))
+        if key not in state.denies:
+            known = {t.name for m in state.sample.matches for t in (m.team_a, m.team_b)}
+            dna = draft_dna(state.sample.matches, them) if them in known else None
+            sm = shift_map(state.sample.matches, them) if them in known else None
+            cs = view["current_step"]
+            ours_now = bool(cs) and cs["team"] == perspective
+            w = view["win"]
+            points = ({c: v["points_for_acting"] for c, v in w["candidates"].items()}
+                      if ours_now and w.get("available") else {})
+            r = _run(deny_recommendations, s, state.service.ruleset(series_id), perspective, state.pools,
+                     state.service.champions, dna, sm, seed=seed, runs=runs,
+                     win_points_pick=points if cs and cs["phase"] == "pick" else None,
+                     win_points_ban=points if cs and cs["phase"] == "ban" else None)
+            if len(state.denies) > 64:
+                state.denies.clear()
+            state.denies[key] = {
+                "label": r.label, "game": r.game, "us": r.us, "them": r.them, "ruleset": r.ruleset,
+                "fearless_mode": r.fearless_mode, "seed": r.seed, "runs": r.runs, "notes": list(r.notes),
+                "our_turn": {"phase": cs["phase"]} if ours_now else None,
+                "scouting_games": dna.games if dna else 0,
+                "picks": [_rec(x) for x in r.picks], "bans": [_rec(x) for x in r.bans],
+            }
+        return {**state.denies[key], "data_source": {"label": "generated", "seed": state.sample.seed}}
+
+
+def _rec(x) -> dict[str, Any]:
+    return {"kind": x.kind, "champion": x.champion, "score": x.score, "headline": x.headline,
+            "evidence": list(x.evidence), "low_sample": x.low_sample}
 
 
 # ----- win model (F4) -----
