@@ -1,9 +1,7 @@
 .git
 .github
-.kiro/*
-!.kiro/steering
-.kiro/steering/*
-!.kiro/steering/routing-thresholds.md
+.idea
+.junie
 .venv
 .pytest_cache
 .hypothesis
@@ -13,12 +11,10 @@
 .env
 .env.*
 .DS_Store
-.idea
-graveyard
+data/grid
+*.duckdb
 tests
 docs
-scripts
-plugin
-reference
+notebooks
 build
 dist

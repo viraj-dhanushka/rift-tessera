@@ -1,29 +1,41 @@
 # Rift Tessera
 
-Fearless Draft and macro scouting for League of Legends coaches, rebuilt from the spreadsheets they already use, with proof.
+Fearless Draft prep and opponent scouting for League of Legends coaches: know what the opponent will draft in every game of a series, and plan your own picks so you still have answers in Game 5.
 
-Entry for the Cloud9 x JetBrains "Sky's The Limit" Hackathon 2026, Category 2 (LoL: Macro Scouting & Draft Management).
+Entry for the Cloud9 x JetBrains "Sky's The Limit" Hackathon 2026, Category 2 (LoL: Macro Scouting & Draft Management System).
+
+Status: in development. See `docs/PLAN.md` for the plan and `docs/FEATURES.md` for the full specification.
+
+## What it does
+
+- **Opponent Draft DNA:** the pick and ban tendencies an opponent repeats most, with counts and sample sizes.
+- **Fearless Shift Map:** how the opponent's priorities change from Game 1 to Game 5, which champions they save for later, and what they fall back to.
+- **Fearless Draft Room:** simulate or track a Bo1, Bo3 or Bo5 under hard or soft Fearless rules, with both teams' remaining pools.
+- **Live win-probability bar:** an estimate that updates as picks and bans are made, with a model card showing its accuracy.
+- **Pool exhaustion forecast:** in which game each player, on either team, runs out of comfortable picks.
+- **Deny recommendations and champion budget:** Fearless-specific moves, such as picking a champion to remove it from the opponent for the rest of the series.
+
+Every number shows its sample size and source. Predictions are labelled as estimates.
 
 ## Why the name
 
-A tessera is a single tile in a mosaic. In a Fearless Draft series, every game locks in a set of champions, and the picture a coach needs only appears once those tiles are laid side by side: what each player has used, what is left in their pool, and what the opponent can no longer play. Rift Tessera builds that picture. Each game's picks and bans are one tile, and the series board, pool forecast and scouting map are the mosaic. "Rift" ties it to League of Legends and Summoner's Rift.
-
-The name also fits the proof layer. The coach's old spreadsheet is rebuilt tile by tile (each formula becomes a rule), and every tile is checked against the original, so the finished board matches the sheet it replaced.
+A tessera is a single tile in a mosaic. In a Fearless series, every game locks in a set of champions, and the picture a coach needs only appears once those tiles are laid side by side: what each player has used, what is left in their pool, and what the opponent can no longer play. Each game's picks and bans are one tile; the series board, forecast and scouting views are the mosaic. "Rift" ties it to League of Legends and Summoner's Rift.
 
 ## Layout
 
-- `engine/`: copy of Ghost in the Macro (workbook ingest, autopsy, formula converter, LibreOffice referee, verifier, mutation check, decisions, report, MCP server, web app, tests). It is the proof layer. Run its tests from `engine/` (see `engine/README.md`).
-- `rifttessera/`: new product code (series board, pool forecast, scouting, importer, prep sheet). Calls `ghost.*`; no spreadsheet logic is reimplemented.
-- `app/`: web UI. `mcp_tools/`: draft tools for Junie/Air. `data/grid/`: GRID aggregates (gitignored; check the data license).
-- `docs/`: plan and design. Start with `docs/PLAN.md`, then `docs/FEATURES.md` for the full feature specification.
-- `.kiro/`: steering and hooks (Ghost guardrails still apply).
+- `rifttessera/`: the core library (data, scouting, series, model, forecast, recommend, pools, prepsheet).
+- `app/`: web UI. `mcp_tools/`: read-only tools for Junie and other IDE agents.
+- `data/grid/`: GRID data (gitignored; see the data license).
+- `docs/`: plan, specification and specs. `.junie/`: guidelines for coding agents.
 
 ## Setup
 
 ```
-python3 -m venv .venv && .venv/bin/pip install -e engine -e .
+python3 -m venv .venv && .venv/bin/pip install -e .
 ```
 
-LibreOffice (`soffice`, or `GHOST_SOFFICE`) is needed for the proof referee.
+## JetBrains tools
+
+Built with PyCharm, WebStorm, DataSpell, DataGrip, JetBrains Air, Junie and Qodana. What each one did is recorded in `docs/FEATURES.md` section 8 and will be summarised here before submission.
 
 License: MIT.
