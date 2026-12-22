@@ -24,15 +24,30 @@ A tessera is a single tile in a mosaic. In a Fearless series, every game locks i
 ## Layout
 
 - `rifttessera/`: the core library (data, scouting, series, model, forecast, recommend, pools, prepsheet).
-- `app/`: web UI. `mcp_tools/`: read-only tools for Junie and other IDE agents.
+- `app/`: web UI (FastAPI in `app/main.py`, TypeScript in `app/web/src`, static files in `app/static`). `mcp_tools/`: read-only tools for Junie and other IDE agents.
 - `data/grid/`: GRID data (gitignored; see the data license).
 - `docs/`: plan, specification and specs. `.junie/`: guidelines for coding agents.
 
-## Setup
+## Setup and run
 
 ```
 python3 -m venv .venv && .venv/bin/pip install -e .
+.venv/bin/uvicorn app.main:app
 ```
+
+Then open http://127.0.0.1:8000 for the Draft Room. It opens on a demo Bo5 that uses generated sample data: Games 1 and 2 are locked and Game 3 is ready to draft. No GRID data, login or API keys are needed.
+
+Draft Room keys: `/` search, `Enter` place, arrow keys move, `Alt`+`1`–`5` choose the pick's role, `Ctrl/⌘`+`Z` undo, `Ctrl/⌘`+`Shift`+`Z` redo.
+
+Other commands:
+
+```
+.venv/bin/pytest                                              # tests
+.venv/bin/python -m rifttessera.brief "Ember Tide" --us "Granite Owls"   # text scouting brief
+cd app/web && npm install && npm run build                    # rebuild the front end after editing app/web/src
+```
+
+The front end is TypeScript in `app/web/src`, compiled to `app/static/draftroom.js`. The compiled file is committed so the app runs without Node.
 
 ## JetBrains tools
 

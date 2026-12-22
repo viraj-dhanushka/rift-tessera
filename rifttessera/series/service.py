@@ -16,6 +16,10 @@ class SeriesError(ValueError):
     pass
 
 
+class SeriesNotFound(SeriesError):
+    pass
+
+
 @dataclass(frozen=True)
 class Conflict:
     game: int
@@ -38,7 +42,13 @@ class SeriesService:
         try:
             return self._series[series_id]
         except KeyError:
-            raise SeriesError(f"no series {series_id!r}") from None
+            raise SeriesNotFound(f"no series {series_id!r}") from None
+
+    def all(self) -> tuple[Series, ...]:
+        return tuple(self._series.values())
+
+    def __contains__(self, series_id: object) -> bool:
+        return series_id in self._series
 
     def ruleset(self, series_id: str) -> RuleSet:
         return self._rulesets[series_id]
@@ -131,7 +141,11 @@ class SeriesService:
                     raise SeriesError(f"{team} already has a {role} pick in Game {g.number}")
         elif name in locks.locked_for(team) and name in locks.locked_for(s.opponent_of(team)):
             raise SeriesError(f"{name} is already unavailable to both teams; banning it has no effect")
-        action = DraftAction(phase, side, name, role if phase is Phase.PICK else None, player)
+        if phase is Phase.PICK and role is not None and player is None:
+            p = s.team(team).player_for(role)
+            player = p.name if p else None
+        action = DraftAction(phase, side, name, role if phase is Phase.PICK else None,
+                             player if phase is Phase.PICK else None)
         self._series[series_id] = s.with_game(replace(g, actions=g.actions + (action,)))
         self._redo[(series_id, g.number)] = []
         self.log.append(series_id, phase.value, f"Game {g.number}: {team} {phase.value}s {name}"

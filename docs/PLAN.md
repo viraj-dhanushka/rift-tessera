@@ -33,8 +33,17 @@ PyCharm (backend, tests, debugger), WebStorm (front end), DataSpell (GRID explor
 
 ## Progress (22 Dec 2026)
 
-Built and tested (35 tests, `pytest`), library only, no UI yet:
+Built and tested (45 tests, `pytest`):
 - F3 core: rule sets as data (`rifttessera/series/rulesets/`), hard/soft/standard locks, `SeriesService` (start game, place in rule-set order, undo/redo, lock, reopen with reason, conflicts, plan-mode branches), champion grid status.
+- F3 Draft Room web UI (`uvicorn app.main:app`):
+  - FastAPI JSON API (`app/main.py`) over a library view model (`rifttessera/series/view.py`). The web layer has no draft logic.
+  - TypeScript front end (`app/web/src/draftroom.ts`, compiled to `app/static/`).
+  - The page shows the team panels, the 20-step draft timeline, and a champion grid with each champion's lock status and the game that locked it.
+  - Keyboard-first: type to search, Enter to place. Refusals give their reason. Role defaults to the champion's main open role.
+  - Lock (with winner) and reopen (with reason) dialogs; start next game; plan-mode branches; series log drawer with JSONL export; new-series dialog that shows rule set fields as "not set".
+  - Remaining pools for both teams by tier.
+  - The demo series is a generated 1-1 Bo5 between Granite Owls and Ember Tide, with Game 3 open.
+  - F4 is not built, so the win bar is hidden and says why.
 - F12: append-only series log with JSON Lines export.
 - Pools: validation (unmatched champions, win rate without games) and remaining pool.
 - Generated sample league (`rifttessera/data/sample.py`): 6 fictional teams, 45 hard Fearless series, deterministic per seed, labelled "generated".
@@ -43,7 +52,11 @@ Built and tested (35 tests, `pytest`), library only, no UI yet:
 - F5 forecast for both teams with risk lists (2,000-run Bo5 in about 1.2 s).
 - `python -m rifttessera.brief "<team>"` prints a text brief from sample data.
 
-Not built yet: GRID ingest and DuckDB store, web UI (Draft Room, dashboards), F4 win model, F6 deny recommendations, F7 champion budget planner, F10 pool import, F11 prep sheet, F8, F9, F13, style drift in F2, Air setup, Qodana, deployment, write-ups, video.
+Not built yet:
+- Data: GRID ingest and DuckDB store.
+- Web screens: the scouting dashboards (F1, F2 and F5 on screen).
+- Features: F4 win model, F6 deny recommendations, F7 champion budget planner, F10 pool import, F11 prep sheet, F8, F9, F13, and style drift in F2.
+- Submission: Air setup, Qodana, deployment, write-ups, video.
 
 ## Demo (3 min)
 

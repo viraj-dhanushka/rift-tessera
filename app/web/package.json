@@ -1,0 +1,14 @@
+{
+  "name": "rift-tessera-web",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Draft Room front end. Compiles src/*.ts to ../static/*.js (committed, so the app runs without Node).",
+  "scripts": {
+    "build": "tsc -p .",
+    "watch": "tsc -p . --watch",
+    "check": "tsc -p . --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0"
+  }
+}

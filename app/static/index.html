@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rift Tessera · Draft Room</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script type="module" src="/static/draftroom.js"></script>
+</head>
+<body>
+  <a class="skip" href="#search">Skip to champion search</a>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <span class="brand-name">Rift Tessera</span>
+      <span class="brand-sub">Draft Room</span>
+    </div>
+    <div class="topbar-controls">
+      <label class="field inline">
+        <span>Series</span>
+        <select id="series-select" aria-label="Series"></select>
+      </label>
+      <span id="mode-badge" class="badge"></span>
+      <label class="field inline">
+        <span>We are</span>
+        <select id="us-select" aria-label="Our team"></select>
+      </label>
+      <button id="btn-new" class="btn ghost" type="button">New series</button>
+      <button id="btn-log" class="btn ghost" type="button" aria-expanded="false" aria-controls="log-drawer">Series log</button>
+    </div>
+  </header>
+
+  <div id="source-banner" class="source-banner" role="note"></div>
+
+  <section class="series-strip" aria-label="Series">
+    <div id="scoreline" class="scoreline"></div>
+    <nav id="game-tabs" class="game-tabs" aria-label="Games"></nav>
+    <div id="series-actions" class="series-actions"></div>
+  </section>
+
+  <div id="conflicts" class="conflicts" role="alert" hidden></div>
+
+  <div id="winbar" class="winbar" role="note"></div>
+
+  <main class="room">
+    <aside id="panel-blue" class="team-panel blue" aria-label="Blue side"></aside>
+
+    <section class="center" aria-label="Draft">
+      <div id="step-banner" class="step-banner" aria-live="polite"></div>
+      <ol id="timeline" class="timeline" aria-label="Draft order"></ol>
+
+      <div class="search-row">
+        <label class="search">
+          <span class="visually-hidden">Search champions</span>
+          <input id="search" type="search" autocomplete="off" spellcheck="false"
+                 placeholder="Type a champion, Enter to place  ( / to focus )">
+        </label>
+        <div id="role-filter" class="chips" role="group" aria-label="Filter by role"></div>
+        <label class="toggle">
+          <input id="only-open" type="checkbox">
+          <span>Only placeable</span>
+        </label>
+      </div>
+      <div id="role-pick" class="role-pick" role="group" aria-label="Role for this pick"></div>
+
+      <div id="grid" class="grid" role="listbox" aria-label="Champions"></div>
+      <div id="detail" class="detail" aria-live="polite"></div>
+      <div id="legend" class="legend"></div>
+    </section>
+
+    <aside id="panel-red" class="team-panel red" aria-label="Red side"></aside>
+  </main>
+
+  <section class="pools-wrap" aria-label="Remaining pools">
+    <header class="section-head">
+      <h2>Remaining pools</h2>
+      <p class="muted">What each player has left under the series locks, by tier. Struck-through champions are gone; hover for why.</p>
+    </header>
+    <div id="pools" class="pools"></div>
+  </section>
+
+  <footer class="foot">
+    <span id="foot-rules"></span>
+    <span class="kbd-help">
+      <kbd>/</kbd> search · <kbd>Enter</kbd> place · <kbd>←↑→↓</kbd> move · <kbd>Alt</kbd>+<kbd>1</kbd>–<kbd>5</kbd> role ·
+      <kbd>⌘/Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>⌘/Ctrl</kbd>+<kbd>⇧</kbd>+<kbd>Z</kbd> redo
+    </span>
+  </footer>
+
+  <aside id="log-drawer" class="drawer" aria-label="Series log" hidden>
+    <header class="drawer-head">
+      <h2>Series log</h2>
+      <div>
+        <a id="log-export" class="btn ghost small" href="#" download>Export JSONL</a>
+        <button id="log-close" class="btn ghost small" type="button">Close</button>
+      </div>
+    </header>
+    <p class="muted small">Append-only. Every pick, ban, lock and reopen, with who did it and why.</p>
+    <ol id="log-list" class="log-list"></ol>
+  </aside>
+
+  <dialog id="dlg" class="dialog"></dialog>
+  <div id="toast" class="toast" role="status" aria-live="assertive" hidden></div>
+</body>
+</html>
