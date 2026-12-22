@@ -63,8 +63,9 @@ def test_dna_counts_and_evidence():
     dna = draft_dna(SAMPLE.matches, TEAM)
     games = sum(len(m.games) for m in SAMPLE.matches if TEAM in m.team_names)
     assert dna.games == games
-    assert dna.series == 15
-    assert len(dna.sources) == 15 and all(s.startswith("generated:") for s in dna.sources)
+    series = sum(1 for m in SAMPLE.matches if TEAM in m.team_names)
+    assert dna.series == series
+    assert len(dna.sources) == series and all(s.startswith("generated:") for s in dna.sources)
     for s in dna.bans_by:
         assert s.overall.total == games
         assert s.blue.count + s.red.count == s.overall.count
@@ -95,7 +96,7 @@ def test_dna_filter_by_patch():
 def test_shift_map_columns_and_saved_rule():
     sm = shift_map(SAMPLE.matches, TEAM)
     assert [c.number for c in sm.columns] == [1, 2, 3, 4, 5]
-    assert sm.columns[0].games == sm.series == 15
+    assert sm.columns[0].games == sm.series == sum(1 for m in SAMPLE.matches if TEAM in m.team_names)
     assert all(c.low_sample == (c.games < sm.min_sample) for c in sm.columns)
     for s in sm.saved_for_later:
         assert s.early.value <= sm.saved_rule.early_max

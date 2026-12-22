@@ -18,7 +18,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from rifttessera.data.sample import SampleData, generate
+from rifttessera.data import sample as sample_module
 from rifttessera.forecast.simulate import run_forecast
+from rifttessera.model.live import live_estimate
+from rifttessera.model.win import WinModel, train as train_win_model
 from rifttessera.scouting.common import DEFAULT_MIN_SAMPLE
 from rifttessera.scouting.shift import shift_map
 from rifttessera.scouting.tendencies import draft_dna
@@ -44,6 +47,12 @@ class AppState:
         self.us: dict[str, str] = {}
         self.labels: dict[str, str] = {}
         self.forecasts: dict[tuple, dict[str, Any]] = {}
+        self.win: WinModel | None = None
+        self.win_error = ""
+        try:
+            self.win = train_win_model(self.sample.matches, self.sample.pools)
+        except ValueError as e:  # the bar is hidden and says why (F4)
+            self.win_error = str(e)
         self._build_demo()
 
     def _build_demo(self) -> None:
@@ -109,6 +118,13 @@ def _view(series_id: str, game: int | None, us: str | None = None) -> dict[str, 
         state.us[series_id] = perspective
         view = _run(draft_view, state.service, series_id, game, perspective, state.pools)
         view["series"]["label"] = state.labels.get(series_id, "")
+        s = state.service.get(series_id)
+        game = s.game(view["viewing"]) if s.games else None
+        step = state.service.next_step(series_id, game.number) if game is not None and not game.locked else None
+        cs = view["current_step"]
+        view["win"] = live_estimate(state.win, s, game, step, state.pools, state.service.champions,
+                                    [t["champion"] for t in view["grid"] if t["can_place"]],
+                                    cs["open_roles"] if cs else (), state.win_error)
         view["data_source"] = {"label": "generated", "seed": state.sample.seed,
                                "text": "Generated sample data. Not real match data."}
         return view
@@ -344,3 +360,20 @@ def forecast(us: str | None = None, them: str | None = None, series: str | None 
             state.forecasts.clear()
         state.forecasts[key] = forecast_view(fc, [t.name for t in teams])
     return {**state.forecasts[key], **context, "data_source": {"label": "generated", "seed": state.sample.seed}}
+
+
+# ----- win model (F4) -----
+
+@app.get("/api/model/win")
+def win_model_card() -> dict[str, Any]:
+    if state.win is None:
+        raise HTTPException(status_code=404, detail=f"no trained win model: {state.win_error or 'not trained'}")
+    return {**state.win.card, "generator": {
+        "text": ("Trained and tested on generated sample data. The generator gives blue a win chance from team "
+                 f"strength (drawn from {sample_module.STRENGTH_RANGE[0]}-{sample_module.STRENGTH_RANGE[1]}), "
+                 f"+{sample_module.BLUE_EDGE:.0%} for blue side, and +{sample_module.COMFORT_EDGE:.0%} per comfort pick "
+                 "of difference. So this card shows whether training recovers known effects, not how well it "
+                 "predicts real games."),
+        "comfort_edge_points": round(100 * sample_module.COMFORT_EDGE, 1),
+        "blue_edge_points": round(100 * sample_module.BLUE_EDGE, 1),
+    }}

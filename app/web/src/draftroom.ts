@@ -30,6 +30,22 @@ interface View {
   grid: Tile[]; locked_count: Record<string, number>; pools: PoolTeam[]; conflicts: Conflict[];
   champions: { version: number; patch: string; count: number };
   data_source: { label: string; seed: number; text: string };
+  win: WinView;
+}
+interface WinFactor { key: string; label: string; blue: number; red: number; weight: number; points: number; favours: Side | null; }
+interface Candidate { p_blue: number; role: string | null; points_for_acting: number; }
+type WinView =
+  | { available: false; reason: string }
+  | { available: true; p_blue: number; version: string; label: string; base: number; factors: WinFactor[];
+      blue_team: string; red_team: string; winner: string | null; steps_done: number; candidates: Record<string, Candidate> };
+interface ModelCard {
+  version: string; label: string; method: string; sources: string[]; ridge: number; intercept: number;
+  training: { series: number; games: number; states: number; patches: string[]; first_date: string; last_date: string };
+  holdout: { series: number; games: number; first_date: string | null; last_date: string | null; accuracy_full_draft: number | null;
+             brier_full_draft: number | null; brier_before_draft: number | null; brier_baseline: number | null; baseline_text: string };
+  calibration: { lo: number; hi: number; games: number; mean_predicted: number | null; observed: number | null }[];
+  features: { key: string; label: string; description: string; weight: number }[];
+  generator?: { text: string; comfort_edge_points: number; blue_edge_points: number };
 }
 interface Meta { teams: { name: string; has_pool: boolean }[]; rulesets: RuleSetView[]; formats: string[]; roles: string[]; }
 interface SeriesItem { id: string; format: string; mode: string; teams: string[]; ruleset: string; games: number; label: string; }
@@ -246,10 +262,52 @@ function renderConflicts(v: View): void {
     h("ul", {}, ...v.conflicts.map(c => h("li", {}, `Game ${c.game}: ${c.text}`))));
 }
 
+const pts = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : "±"}${Math.abs(x).toFixed(1)}`;
+const pctText = (p: number) => `${(p * 100).toFixed(1)}%`;
+
+function previewChampion(v: View): string | null {
+  if (v.win.available !== true || !v.current_step) return null;
+  // Preview only what the user is pointing at: a hovered tile, or the highlighted one while searching.
+  const t = (st.hover && v.grid.find(x => x.champion === st.hover)) || (st.query.trim() ? visibleTiles(v)[st.hl] : undefined);
+  return t && v.win.candidates[t.champion] ? t.champion : null;
+}
+
 function renderWinbar(): void {
-  // F4 is not built: per the spec, hide the bar and say why instead of showing a placeholder number.
-  fill($("winbar"), h("strong", {}, "Win estimate hidden."),
-    "No trained win-probability model yet (F4). The bar appears once a model is trained on match data, with its version and calibration.");
+  const v = st.view;
+  if (!v) return;
+  const w = v.win;
+  const el = $("winbar");
+  if (w.available !== true) {
+    // F4: with no trained model, hide the bar and say why instead of showing a placeholder number.
+    el.className = "winbar off";
+    fill(el, h("strong", {}, "Win estimate hidden."), ` ${w.reason}.`);
+    return;
+  }
+  const champ = previewChampion(v);
+  const cand = champ ? w.candidates[champ] : null;
+  const shown = cand ? cand.p_blue : w.p_blue;
+  const cs = v.current_step;
+  const top = w.factors.filter(f => f.favours).slice(0, 4);
+  el.className = `winbar on${cand ? " previewing" : ""}`;
+  fill(el,
+    h("div", { class: "wb-row" },
+      h("span", { class: "wb-team blue" }, h("span", { class: "wb-name" }, w.blue_team), h("span", { class: "wb-pct" }, pctText(shown))),
+      h("div", { class: "wb-track", role: "img", "aria-label": `Estimated blue-side win chance ${pctText(shown)}${cand ? ` if ${champ} is placed` : ""}` },
+        h("span", { class: "wb-blue", style: `width:${shown * 100}%` }),
+        h("span", { class: "wb-mid", "aria-hidden": "true" }),
+        cand ? h("span", { class: "wb-ghost", style: `left:${w.p_blue * 100}%`, title: `now ${pctText(w.p_blue)}` }) : null),
+      h("span", { class: "wb-team red" }, h("span", { class: "wb-pct" }, pctText(1 - shown)), h("span", { class: "wb-name" }, w.red_team))),
+    h("div", { class: "wb-meta" },
+      h("span", { class: "est" }, w.label),
+      cand && cs
+        ? h("span", { class: "wb-preview" }, `If ${cs.team} ${cs.phase}s ${champ}${cand.role ? ` as ${cand.role}` : ""}: `,
+            h("strong", { class: cand.points_for_acting >= 0 ? "up" : "down" }, `${pts(cand.points_for_acting)} pts for ${cs.team}`),
+            cs.phase === "pick" && st.role && cand.role !== st.role ? h("span", { class: "muted" }, ` (estimate assumes ${cand.role}, not ${st.role})`) : null)
+        : h("span", { class: "wb-why" }, "Why: ",
+            ...(top.length ? top.map((f, i) => h("span", { class: `wb-f ${f.favours}`, title: `${f.label}: blue ${f.blue}, red ${f.red}` },
+                `${i ? " · " : ""}${f.label} ${pts(f.points)} for ${f.favours === "blue" ? w.blue_team : w.red_team}`)) : ["even so far"])),
+      w.winner ? h("span", { class: "wb-result" }, `Result: ${w.winner} won`) : null,
+      h("button", { class: "rules-link", type: "button", onclick: () => void showModelCard() }, `model ${w.version}`)));
 }
 
 function renderTeam(el: HTMLElement, v: View, side: Side): void {
@@ -361,19 +419,24 @@ function renderGrid(): void {
     const status = t.status === "picked_this_game" ? `${t.side === "blue" ? "Blue" : "Red"} pick`
       : t.since_game && t.status.startsWith("locked") ? `${STATUS_TEXT[t.status]} · G${t.since_game}` : STATUS_TEXT[t.status];
     const blocked = live && !t.can_place;
+    const cand = v.win.available === true ? v.win.candidates[t.champion] : undefined;
+    const delta = cand && v.current_step?.phase === "pick" && Math.abs(cand.points_for_acting) >= 0.5 ? cand.points_for_acting : null;
     const cls = ["tile", `s-${t.status}`, t.side ? `side-${t.side}` : "", blocked ? "blocked" : "", i === st.hl ? "hl" : "", owners.has(t.champion) ? "in-pool" : ""].join(" ");
     return h("button", {
       class: cls, type: "button", role: "option", "aria-selected": i === st.hl ? "true" : "false",
       "aria-disabled": blocked ? "true" : "false", "data-i": i,
       "aria-label": `${t.champion}, ${status}${t.blocked ? `. ${t.blocked}` : ""}`,
-      onmouseenter: () => { st.hover = t.champion; renderDetail(); },
-      onmouseleave: () => { st.hover = null; renderDetail(); },
+      onmouseenter: () => { st.hover = t.champion; renderDetail(); renderWinbar(); },
+      onmouseleave: () => { st.hover = null; renderDetail(); renderWinbar(); },
       onclick: () => { st.hl = i; void place(t); },
-    }, h("span", { class: "t-name" }, t.champion), h("span", { class: "t-sub" }, h("span", {}, t.roles.slice(0, 2).join("/")), h("span", { class: "t-status" }, status)));
+    }, h("span", { class: "t-name" }, t.champion), h("span", { class: "t-sub" }, h("span", {}, t.roles.slice(0, 2).join("/")), delta !== null
+      ? h("span", { class: `t-status t-delta ${delta >= 0 ? "up" : "down"}`, title: `Estimated change for ${v.current_step?.team}` }, `${pts(delta)}`)
+      : h("span", { class: "t-status" }, status)));
   }));
   const hl = grid.querySelector<HTMLElement>(".tile.hl");
   if (hl && st.query) hl.scrollIntoView({ block: "nearest" });
   renderDetail();
+  renderWinbar();
 }
 
 function renderDetail(): void {
@@ -390,6 +453,8 @@ function renderDetail(): void {
     if (t.can_place) {
       const r = cs.phase === "pick" ? autoRole(v, t) : null;
       parts.push(` · Enter: ${cs.team} ${cs.phase}s ${t.champion}${r ? ` as ${r}` : ""}`);
+      const cand = v.win.available === true ? v.win.candidates[t.champion] : undefined;
+      if (cand) parts.push(" · estimate ", h("strong", { class: cand.points_for_acting >= 0 ? "up" : "down" }, `${pts(cand.points_for_acting)} pts`), ` for ${cs.team}`);
     } else if (t.blocked) {
       parts.push(" · ", h("span", { class: "blocked-msg" }, t.blocked));
     }
@@ -513,6 +578,80 @@ function rulesCard(rs: RuleSetView): HTMLElement {
     h("dt", {}, "Source"), h("dd", {}, val(rs.source)),
     h("dt", {}, "Effective date"), h("dd", {}, val(rs.effective_date)),
     h("dt", {}, "Description"), h("dd", {}, val(rs.description))));
+}
+
+function calibrationChart(bins: ModelCard["calibration"]): SVGSVGElement {
+  const NS = "http://www.w3.org/2000/svg";
+  const W = 260, H = 220, L = 38, B = 30, T = 10, R = 10;
+  const x = (p: number) => L + p * (W - L - R);
+  const y = (p: number) => H - B - p * (H - B - T);
+  const el = (tag: string, attrs: Record<string, string | number>, text?: string) => {
+    const e = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img", class: "calib",
+    "aria-label": "Calibration on holdout games: predicted blue win chance against observed blue win rate, per bin" }) as SVGSVGElement;
+  for (const t of [0, 0.5, 1]) {
+    svg.append(el("line", { x1: x(t), y1: y(0), x2: x(t), y2: y(1), class: "grid" }));
+    svg.append(el("line", { x1: x(0), y1: y(t), x2: x(1), y2: y(t), class: "grid" }));
+    svg.append(el("text", { x: x(t), y: H - B + 14, "text-anchor": "middle" }, `${t * 100}%`));
+    svg.append(el("text", { x: L - 6, y: y(t) + 4, "text-anchor": "end" }, `${t * 100}%`));
+  }
+  svg.append(el("line", { x1: x(0), y1: y(0), x2: x(1), y2: y(1), class: "diag" }));
+  svg.append(el("text", { x: x(0.5), y: H - 2, "text-anchor": "middle", class: "axis" }, "predicted"));
+  svg.append(el("text", { x: 10, y: y(0.5), "text-anchor": "middle", class: "axis", transform: `rotate(-90 10 ${y(0.5)})` }, "observed"));
+  const maxN = Math.max(1, ...bins.map(b => b.games));
+  for (const b of bins) {
+    if (b.mean_predicted === null || b.observed === null) continue;
+    const r = 3 + 7 * Math.sqrt(b.games / maxN);
+    const c = el("circle", { cx: x(b.mean_predicted), cy: y(b.observed), r, class: "pt" });
+    c.append(el("title", {}, `${b.games} games predicted ${Math.round(b.lo * 100)}–${Math.round(b.hi * 100)}%: mean predicted ${(b.mean_predicted * 100).toFixed(0)}%, observed ${(b.observed * 100).toFixed(0)}%`));
+    svg.append(c);
+    svg.append(el("text", { x: x(b.mean_predicted) + r + 3, y: y(b.observed) + 4, class: "n" }, `${b.games}`));
+  }
+  return svg;
+}
+
+async function showModelCard(): Promise<void> {
+  let card: ModelCard;
+  try { card = await api<ModelCard>("/api/model/win"); } catch (e) { toast((e as Error).message); return; }
+  const dlg = $<HTMLDialogElement>("dlg");
+  const num = (x: number | null, f = (n: number) => n.toFixed(3)) => (x === null ? h("span", { class: "not-set" }, "not available") : f(x));
+  const ho = card.holdout;
+  const comfort = card.features.find(f => f.key === "comfort");
+  fill(dlg, h("div", { class: "card-wide" },
+    h("h2", {}, "Win model card"),
+    h("p", { class: "muted small" }, h("span", { class: "est" }, card.label), ` ${card.version} · ${card.method}.`),
+    card.generator ? h("p", { class: "gen-note" }, card.generator.text) : null,
+    h("div", { class: "card-grid" },
+      h("div", {},
+        h("h3", {}, "Holdout (latest series, not used in training)"),
+        h("dl", {},
+          h("dt", {}, "Games"), h("dd", {}, `${ho.games} in ${ho.series} series (${ho.first_date} to ${ho.last_date})`),
+          h("dt", {}, "Accuracy, full draft"), h("dd", {}, num(ho.accuracy_full_draft, n => `${(n * 100).toFixed(1)}%`)),
+          h("dt", {}, "Brier, full draft"), h("dd", {}, num(ho.brier_full_draft), h("span", { class: "muted" }, " (lower is better)")),
+          h("dt", {}, "Brier, before the draft"), h("dd", {}, num(ho.brier_before_draft), h("span", { class: "muted" }, " (team form only)")),
+          h("dt", {}, "Brier, baseline"), h("dd", {}, num(ho.brier_baseline), h("span", { class: "muted" }, ` (${ho.baseline_text})`))),
+        h("h3", {}, "Training"),
+        h("dl", {},
+          h("dt", {}, "Data"), h("dd", {}, `${card.training.games} games in ${card.training.series} series, ${card.training.states.toLocaleString()} draft states`),
+          h("dt", {}, "Patches"), h("dd", {}, card.training.patches.join(", ")),
+          h("dt", {}, "Dates"), h("dd", {}, `${card.training.first_date} to ${card.training.last_date}`),
+          h("dt", {}, "Sources"), h("dd", {}, card.sources.join(", ")))),
+      h("div", {}, h("h3", {}, "Calibration (holdout, full draft)"), calibrationChart(card.calibration),
+        h("p", { class: "muted small" }, "Each dot is a bin of games; size and label show how many. Dots on the diagonal mean the estimates match how often blue actually won."))),
+    h("h3", {}, "Features"),
+    h("table", { class: "data" }, h("thead", {}, h("tr", {}, h("th", {}, "Feature"), h("th", {}, "Weight (log-odds)"), h("th", {}, "What it measures"))),
+      h("tbody", {}, h("tr", {}, h("th", {}, "Blue side"), h("td", {}, card.intercept.toFixed(3)), h("td", {}, "Intercept: the blue-side effect when every feature is even.")),
+        ...card.features.map(f => h("tr", {}, h("th", {}, f.label), h("td", {}, f.weight.toFixed(3)), h("td", { class: "muted" }, f.description))))),
+    card.generator && comfort ? h("p", { class: "muted small" },
+      `Recovery check: the generator adds ${card.generator.comfort_edge_points} points per comfort pick; the learned comfort weight ${comfort.weight.toFixed(3)} is about ${(100 * comfort.weight / 4).toFixed(1)} points near 50%.`) : null,
+    h("p", { class: "muted small" }, "Features use only what is known at the current draft step: team form from other series, and the picks and bans placed so far."),
+    h("div", { class: "actions" }, h("button", { class: "btn primary", type: "button", onclick: () => dlg.close() }, "Close"))));
+  dlg.showModal();
+  dlg.scrollTop = 0; // showModal focuses the Close button at the bottom; start reading at the top
 }
 
 function showRules(rs: RuleSetView): void {

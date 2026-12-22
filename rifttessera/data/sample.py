@@ -4,6 +4,10 @@ Every record is labelled source="generated". The generator is deterministic for 
 Teams have built-in habits (ban targets, priority picks, champions saved for late games)
 so the scouting views have patterns to find. These habits are returned as `truth`, which
 tests use to check that scouting recovers them. Nothing here is real match data.
+
+Game results: the blue-side win chance is the strength share (with a small blue-side edge),
+plus COMFORT_EDGE for each comfort pick blue has more than red, clamped to [0.1, 0.9]. So the
+draft matters a little, and the win model (F4) has a known effect to recover.
 """
 from __future__ import annotations
 
@@ -21,6 +25,9 @@ SOURCE = "generated"
 TEAM_NAMES = ("Northwind Lynx", "Ember Tide", "Granite Owls", "Solstice Vanguard", "Harbor Wolves", "Crimson Kites")
 TIER_WEIGHT = {Tier.COMFORT: 6.0, Tier.PLAYABLE: 2.5, Tier.EMERGENCY: 0.7}
 PATCHES = ("sample-1", "sample-2", "sample-3")
+BLUE_EDGE = 0.03
+STRENGTH_RANGE = (0.25, 0.75)
+COMFORT_EDGE = 0.08  # added to the blue win chance per comfort pick of difference (blue minus red)
 
 
 @dataclass(frozen=True)
@@ -45,7 +52,7 @@ class SampleData:
         return next(t for t in self.teams if t.name == name)
 
 
-def generate(seed: int = 7, series_per_pair: int = 3, champions: ChampionList | None = None) -> SampleData:
+def generate(seed: int = 7, series_per_pair: int = 6, champions: ChampionList | None = None) -> SampleData:
     rnd = random.Random(seed)
     champs = champions or load_champions()
     meta = tuple(rnd.sample(sorted(champs.names), 16))
@@ -95,7 +102,7 @@ def _make_team(rnd: random.Random, champs: ChampionList, name: str, meta: tuple[
     first = rnd.choice(["jungle", "mid", "bot"])
     rest = [r for r in ROLES if r != first]
     rnd.shuffle(rest)
-    return Team(name, players), entries, TeamTruth(ban_targets, reserves, (first, *rest), round(rnd.uniform(0.35, 0.65), 2))
+    return Team(name, players), entries, TeamTruth(ban_targets, reserves, (first, *rest), round(rnd.uniform(*STRENGTH_RANGE), 2))
 
 
 def _play_series(rnd, rs: RuleSet, champs, fmt, a: Team, b: Team, pools, truth, meta) -> list[Game]:
@@ -109,13 +116,24 @@ def _play_series(rnd, rs: RuleSet, champs, fmt, a: Team, b: Team, pools, truth, 
         locks = compute_locks(games, rs, (a.name, b.name), number)
         teams = {a.name: a, b.name: b}
         actions = _draft(rnd, rs, champs, number, teams[blue], teams[red], locks, pools, truth, meta)
-        sb, sr = truth[blue].strength + 0.03, truth[red].strength
-        winner = blue if rnd.random() < sb / (sb + sr) else red
+        p_blue = win_chance(actions, teams[blue], teams[red], pools, truth)
+        winner = blue if rnd.random() < p_blue else red
         wins[winner] += 1
         games.append(Game(number, blue, red, tuple(actions), locked=True, winner=winner))
         loser = red if winner == blue else blue
         blue = loser if rnd.random() < 0.8 else winner  # the loser usually takes blue side
     return games
+
+
+def win_chance(actions, blue: Team, red: Team, pools, truth) -> float:
+    """The generator's blue-side win chance for a finished draft (see the module docstring)."""
+    def comfort(team: Team, side: Side) -> int:
+        tiers = {(e.player, e.champion): e.tier for e in pools[team.name]}
+        return sum(1 for a in actions if a.phase is Phase.PICK and a.side is side
+                   and tiers.get((a.player, a.champion)) is Tier.COMFORT)
+    sb, sr = truth[blue.name].strength + BLUE_EDGE, truth[red.name].strength
+    p = sb / (sb + sr) + COMFORT_EDGE * (comfort(blue, Side.BLUE) - comfort(red, Side.RED))
+    return min(0.9, max(0.1, p))
 
 
 def _draft(rnd, rs: RuleSet, champs: ChampionList, number: int, blue: Team, red: Team, locks, pools, truth, meta):

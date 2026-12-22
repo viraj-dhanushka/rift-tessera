@@ -37,7 +37,7 @@ python3 -m venv .venv && .venv/bin/pip install -e .
 
 Then open http://127.0.0.1:8000. No GRID data, login or API keys are needed; everything runs on generated sample data, labelled as such.
 
-- **Draft Room** (`/`): opens on a demo Bo5 with Games 1 and 2 locked and Game 3 ready to draft.
+- **Draft Room** (`/`): opens on a demo Bo5 with Games 1 and 2 locked and Game 3 ready to draft. The win bar shows the model's estimate. Hover a champion to see how placing it would change the estimate. The model card link shows the model's accuracy and calibration.
 - **Scouting** (`/scout`): has three sections.
   - Opponent Draft DNA answers Q1.
   - The Fearless Shift Map answers Q2.

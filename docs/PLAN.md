@@ -33,7 +33,7 @@ PyCharm (backend, tests, debugger), WebStorm (front end), DataSpell (GRID explor
 
 ## Progress (22 Dec 2026)
 
-Built and tested (54 tests, `pytest`):
+Built and tested (65 tests, `pytest`):
 - F3 core: rule sets as data (`rifttessera/series/rulesets/`), hard/soft/standard locks, `SeriesService` (start game, place in rule-set order, undo/redo, lock, reopen with reason, conflicts, plan-mode branches), champion grid status.
 - F3 Draft Room web UI (`uvicorn app.main:app`):
   - FastAPI JSON API (`app/main.py`) over a library view model (`rifttessera/series/view.py`). The web layer has no draft logic.
@@ -43,7 +43,10 @@ Built and tested (54 tests, `pytest`):
   - Lock (with winner) and reopen (with reason) dialogs; start next game; plan-mode branches; series log drawer with JSONL export; new-series dialog that shows rule set fields as "not set".
   - Remaining pools for both teams by tier.
   - The demo series is a generated 1-1 Bo5 between Granite Owls and Ember Tide, with Game 3 open.
-  - F4 is not built, so the win bar is hidden and says why.
+  - F4 live win bar:
+    - It shows the blue-side estimate with model version and a "why" line naming the top factors and their points.
+    - Hovering a champion, or searching for one, previews the change ("+5.2 pts for Granite Owls"). Tiles show the change for each pick.
+    - If no model is trained, the bar is hidden and says why.
 - Scouting dashboards (`/scout`, view model in `rifttessera/scouting/view.py`):
   - Every rate is shown as a count with a percentage, and low-sample rates are marked. A source list is included, and patch, date and minimum-sample filters recompute everything. The view is kept in the URL so it can be shared.
   - Q1 Draft DNA: the top 5 tendencies, bans by and against them by side, first-rotation picks, blind vs counter by role, ban pairs and flex picks.
@@ -56,9 +59,16 @@ Built and tested (54 tests, `pytest`):
     - A risk list for us and a target list for the opponent.
     - It shows the seed, runs and model weights, and is labelled "estimate".
     - It can start from a live series' locked games. Results are cached.
+- F4 win model (`rifttessera/model/win.py`, `live.py`):
+  - Method: an explainable logistic regression (ridge, Newton's method; no numpy, no randomness), trained on every draft state of every game.
+  - Features: team form from other series, comfort, playable and off-pool picks, comfort denied by bans, and champion priority. Each uses only what is known at that draft step; a property test checks this.
+  - Holdout: the latest 20% of series.
+  - Model card (`/api/model/win`, dialog in the Draft Room): accuracy, Brier score (full draft, before the draft, and baseline), a calibration chart, weights and sources.
+  - Trained on generated data for now. The generator now has a stated draft effect (+8 points per comfort pick, team strength 0.25–0.75), so the card is a check that training recovers that known effect, not a claim about real games. On seed 7 the learned comfort effect is about 6.9 points. The holdout Brier scores are 0.204 for the full draft, 0.231 before the draft, and 0.249 for the baseline. The model beats the baseline on all 5 seeds tried.
+  - Retrain on GRID data once it is available.
 - F12: append-only series log with JSON Lines export.
 - Pools: validation (unmatched champions, win rate without games) and remaining pool.
-- Generated sample league (`rifttessera/data/sample.py`): 6 fictional teams, 45 hard Fearless series, deterministic per seed, labelled "generated".
+- Generated sample league (`rifttessera/data/sample.py`): 6 fictional teams, 90 hard Fearless series, deterministic per seed, labelled "generated". Results depend on team strength and, by a stated amount, on comfort picks, so the win model has a known effect to recover.
 - F1 Opponent Draft DNA: bans by and against, first-rotation picks, flex picks, blind/counter by role, ban pairs, top 5 tendencies with sample filtering.
 - F2 Fearless Shift Map: priorities by game number, "saved for later" with the rule shown, fallbacks when a primary is gone.
 - F5 forecast for both teams with risk lists (2,000-run Bo5 in about 1.2 s).
@@ -66,7 +76,7 @@ Built and tested (54 tests, `pytest`):
 
 Not built yet:
 - Data: GRID ingest and DuckDB store.
-- Features: F4 win model, F6 deny recommendations, F7 champion budget planner, F10 pool import, F11 prep sheet, F8, F9, F13, and style drift in F2 (needs a composition tag file).
+- Features: F4 retraining on GRID data, F6 deny recommendations, F7 champion budget planner, F10 pool import, F11 prep sheet, F8, F9, F13, and style drift in F2 (needs a composition tag file).
 - Submission: Air setup, Qodana, deployment, write-ups, video.
 
 ## Demo (3 min)

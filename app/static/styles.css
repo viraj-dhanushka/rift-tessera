@@ -84,6 +84,7 @@ a.btn { color: var(--text); }
 .conflicts ul { margin: 0; padding-left: 18px; }
 
 .winbar { margin: 10px 20px 0; padding: 8px 14px; border: 1px dashed var(--line); border-radius: var(--radius); color: var(--muted); font-size: 12px; display: flex; gap: 10px; align-items: center; }
+.winbar.on { border-style: solid; background: var(--surface); flex-direction: column; align-items: stretch; gap: 6px; padding: 10px 14px; }
 .winbar strong { color: var(--text); }
 
 /* ---------- room ---------- */
@@ -344,3 +345,45 @@ table.heat td.hc { text-align: center; border-radius: 0; }
 table.data .rate-bar { width: 30px; }
 table.data .rate.compact .rate-pct { display: none; }
 .bc-row { grid-template-columns: 62px 1fr 150px; }
+
+/* ---------- win bar (F4) ---------- */
+.wb-row { display: grid; grid-template-columns: minmax(150px, auto) 1fr minmax(150px, auto); gap: 12px; align-items: center; }
+.wb-team { display: flex; gap: 8px; align-items: baseline; font-weight: 700; color: var(--text); }
+.wb-team.red { justify-content: flex-end; }
+.wb-team.blue .wb-pct { color: var(--blue); }
+.wb-team.red .wb-pct { color: var(--red); }
+.wb-pct { font: 700 20px var(--mono); font-variant-numeric: tabular-nums; }
+.wb-name { font-size: 13px; }
+.wb-track { position: relative; height: 14px; border-radius: 7px; background: #5a2b3a; overflow: hidden; }
+.wb-blue { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #2f6fb8, var(--blue)); transition: width .25s ease; }
+.wb-mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: rgba(11, 15, 23, .7); }
+.wb-ghost { position: absolute; top: -2px; bottom: -2px; width: 3px; margin-left: -1px; background: var(--gold); box-shadow: 0 0 0 1px rgba(0,0,0,.5); }
+.winbar.previewing .wb-blue { background: repeating-linear-gradient(135deg, #2f6fb8 0 6px, #3f82cc 6px 12px); }
+@media (prefers-reduced-motion: reduce) { .wb-blue { transition: none; } }
+.wb-meta { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.wb-meta .rules-link { margin-left: auto; }
+.wb-f.blue { color: #9cc9ff; }
+.wb-f.red { color: #ffb3b3; }
+.wb-result { color: var(--text); font-weight: 600; }
+.up { color: var(--teal); }
+.down { color: var(--danger); }
+.tile .t-delta { font-variant-numeric: tabular-nums; }
+.tile .t-delta.up { color: var(--teal); }
+.tile .t-delta.down { color: var(--danger); }
+
+/* ---------- model card ---------- */
+.dialog:has(.card-wide) { width: min(860px, 94vw); }
+.card-wide h3 { font-size: 13px; margin: 14px 0 6px; color: var(--text); }
+.card-grid { display: grid; grid-template-columns: 1fr 280px; gap: 18px; }
+@media (max-width: 760px) { .card-grid { grid-template-columns: 1fr; } }
+.gen-note { background: rgba(242, 196, 90, .1); border: 1px solid #5c4a1c; border-radius: 8px; padding: 8px 12px; font-size: 12.5px; margin: 8px 0; }
+.dialog dl { font-size: 12.5px; }
+svg.calib { background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; }
+svg.calib .grid { stroke: var(--line); stroke-width: 1; }
+svg.calib .diag { stroke: var(--faint); stroke-dasharray: 4 4; }
+svg.calib text { fill: var(--muted); font-size: 10px; }
+svg.calib text.axis { fill: var(--faint); font-size: 10.5px; }
+svg.calib .pt { fill: var(--gold); fill-opacity: .85; stroke: #1a1405; }
+svg.calib text.n { fill: var(--text); font-size: 10px; }
+.detail strong.up { color: var(--teal); }
+.detail strong.down { color: var(--danger); }
