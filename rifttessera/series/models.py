@@ -62,6 +62,7 @@ class Game:
     actions: tuple[DraftAction, ...] = ()
     locked: bool = False
     winner: str | None = None
+    first: Side = Side.BLUE  # the side that starts the draft (since 2026, not always blue)
 
     def team_on(self, side: Side) -> str:
         return self.blue if side is Side.BLUE else self.red

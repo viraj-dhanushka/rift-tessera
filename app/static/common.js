@@ -27,6 +27,7 @@ export function fill(el, ...kids) {
         if (k !== null && k !== undefined && k !== false)
             el.append(k instanceof Node ? k : String(k));
 }
+export const sourceLine = (d) => `${d.text} Source: ${d.label}${d.seed === null ? "" : `, seed ${d.seed}`}.`;
 export const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 export async function api(path, init) {
     const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...init });

@@ -65,7 +65,7 @@ Built and tested (71 tests, `pytest`):
   - Holdout: the latest 20% of series.
   - Model card (`/api/model/win`, dialog in the Draft Room): accuracy, Brier score (full draft, before the draft, and baseline), a calibration chart, weights and sources.
   - Trained on generated data for now. The generator now has a stated draft effect (+8 points per comfort pick, team strength 0.25–0.75), so the card is a check that training recovers that known effect, not a claim about real games. On seed 7 the learned comfort effect is about 6.9 points. The holdout Brier scores are 0.204 for the full draft, 0.231 before the draft, and 0.249 for the baseline. The model beats the baseline on all 5 seeds tried.
-  - Retrain on GRID data once it is available.
+  - Retrained on GRID data with form, player ratings and series score: 67.5% accuracy on 363 later games. Draft features are off there because they did not measurably help.
 - F6 Fearless deny recommendations (`rifttessera/recommend/deny.py`, `/api/series/{id}/deny`, panel under the Draft Room grid):
   - Deny picks (hard Fearless only): champions in the opponent's pool that we can pick now. Each is scored by how much more often an opponent player starts a later game short of comfort picks, from the F5 forecast run with and without that champion locked (same seed).
   - Bans: champions the opponent picks in this game number (Shift Map), or overall when that is thin, with the fallback they used when it was gone.
@@ -73,6 +73,7 @@ Built and tested (71 tests, `pytest`):
   - Unavailable champions are never recommended. Pin and dismiss are kept per series in the browser; pinned items move to the top (they feed the prep sheet once F11 is built).
 - F12: append-only series log with JSON Lines export.
 - Pools: validation (unmatched champions, win rate without games) and remaining pool.
+- GRID ingest and DuckDB store (`rifttessera/data/grid.py`, `rifttessera/data/dataset.py`, `docs/GRID_DATA.md`): roles worked out from play, pools derived from match history, either side can draft first.
 - Generated sample league (`rifttessera/data/sample.py`): 6 fictional teams, 90 hard Fearless series, deterministic per seed, labelled "generated". Results depend on team strength and, by a stated amount, on comfort picks, so the win model has a known effect to recover.
 - F1 Opponent Draft DNA: bans by and against, first-rotation picks, flex picks, blind/counter by role, ban pairs, top 5 tendencies with sample filtering.
 - F2 Fearless Shift Map: priorities by game number, "saved for later" with the rule shown, fallbacks when a primary is gone.
@@ -80,13 +81,12 @@ Built and tested (71 tests, `pytest`):
 - `python -m rifttessera.brief "<team>"` prints a text brief from sample data.
 
 Not built yet:
-- Data: GRID ingest and DuckDB store.
-- Features: F4 retraining on GRID data, F7 champion budget planner, F10 pool import, F11 prep sheet, F8, F9, F13, and style drift in F2 (needs a composition tag file).
+- Features: F7 champion budget planner, F10 pool import, F11 prep sheet, F8, F9, F13, and style drift in F2 (needs a composition tag file).
 - Submission: Air setup, Qodana, deployment, write-ups, video.
 
 ## Demo (3 min)
 
-Problem setup; Opponent Draft DNA (Q1); Fearless Shift Map (Q2); Draft Room with Games 1 and 2 locked and the win bar moving; deny recommendation and opponent target list; champion budget branches; prep sheet and a short IDE clip. Details in `docs/FEATURES.md` section 10.
+Problem setup; Opponent Draft DNA (Q1); Fearless Shift Map (Q2); Draft Room with Games 1 and 2 locked and the win model card (tested, 67.5% on later games, draft left out on purpose); deny recommendation and opponent target list; champion budget branches; prep sheet and a short IDE clip. Details in `docs/FEATURES.md` section 10.
 
 ## Open decisions
 

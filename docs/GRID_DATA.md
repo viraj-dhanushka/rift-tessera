@@ -1,0 +1,64 @@
+# GRID data
+
+The hackathon's League of Legends match data from GRID, how Rift Tessera uses it, and what we may do with it.
+
+## Set up
+
+1. Clone the starter repository **beside** this one, never inside it: `stl-hackathon-2026-grid-starter`. Only `lol/` and `meta/` are needed (about 730 MB). `STL_DATA_DIR` points to another location.
+2. Build the local store (about 35 seconds): `python -m rifttessera.data.grid`. It writes `data/grid/rift.duckdb` (about 2 MB, gitignored).
+3. Start the app. It uses the store when it exists.
+
+`RIFT_DATA` chooses the data: `auto` (default), `grid`, or `sample`. **Use `RIFT_DATA=sample` for the public demo.** Tests always run on sample data and invented events.
+
+## License rules that affect us
+
+Read `LICENSE.md` in the starter repository; this is only a reminder.
+
+- Never commit or upload the data, or any extract, cache or database built from it. This covers `rift.duckdb`.
+- Code, charts, screenshots and aggregate results may be published.
+- Hackathon use only: no commercial use, and no use of the data or a model trained on it afterwards.
+- It is granted to registered, eligible participants.
+- AI tools that offer an opt-out from training or retention must have it turned on.
+
+## What is in the store
+
+Each valid series file becomes one match with teams, roles, ordered picks and bans, winner, patch and event. Built on 23 Dec 2026:
+
+| | |
+|---|---|
+| Files | 745 (17 marked invalid by GRID and left out) |
+| Series and games | 728 series, 1,694 games, 15 Jan 2025 to 12 Oct 2026 |
+| Hard Fearless | 427 Bo3 and 130 Bo5 |
+| Bo1 (standard) | 171 |
+| Games left out | 3 (roles not clear) |
+
+## What we work out ourselves
+
+- **Roles.** Rosters are not in role order. The jungler killed the most jungle monsters, the support the fewest minions of the rest, the bot laner stood closest to the support, and mid stood nearer the middle than top. A player's usual role is then used where the five usual roles fit together. This matches the evidence from the single game in 3,218 of 3,381 lineups (95%). An earlier version used map position alone and matched only 74%, because teams swap lanes.
+- **Fearless.** No file states the rule set. A Bo3 or Bo5 with no champion picked twice is recorded as hard Fearless.
+- **Who drafts first.** Since 2026 this is not always blue. It is read from the recorded draft.
+- **Pools.** From each player's last 60 games: comfort is 4 or more picks, playable 2 to 3, emergency 1. This is a rule of thumb, not a coach's judgement.
+
+## Win model on GRID data
+
+A logistic regression on three things known before the draft: recent win rate, a player-based rating that accounts for opponents, and the score of the series so far. Ratings and form use only earlier days. Trained on 1,197 games up to 1 Feb 2026, tested on 363 games from 2 Feb to 12 Oct 2026:
+
+| Model | Accuracy | Brier (lower is better) |
+|---|---|---|
+| Always the blue-side win rate | | 0.2485 |
+| Recent win rate only | 64.2% | 0.2335 |
+| First version (recent win rate and draft features) | 62.8% | 0.2318 |
+| **Current model** | **67.5%** | **0.2207** |
+
+The gain over the first version is 0.0111, 95% interval 0.0020 to 0.0212 (resampling whole series).
+
+**Picks and bans do not move the estimate.** Features were chosen on games before February 2026 only, predicting each period from the ones before it. In that test the first version's draft features made predictions worse than recent win rate alone (0.2225 against 0.2180). These did not help either: champion win rate, player and champion record, experience, lane matchups, champion pairs, and comfort picks left after the series' locks. On the test games, adding the draft features to the current model gains 0.0007, interval -0.0012 to 0.0027.
+
+This does not show that drafts do not matter. With a planted effect, the same test found a strong draft effect only about half the time, so about 1,200 games are too few to measure a modest one. The model card in the app repeats the draft comparison each time the model is trained. `HistoryRule(use_draft=True)` puts the draft back.
+
+The test games have now been used to compare models. Judge further changes on the earlier games, and treat any new score on these as slightly optimistic.
+
+## Known limits
+
+- The replayed demo series is in the data, so its pools, scouting and win estimate include that series' later games. The banner says so. The test scores above are not affected.
+- Zaahen and Locke are missing from `champions.yaml`. With GRID data they are added from the matches.

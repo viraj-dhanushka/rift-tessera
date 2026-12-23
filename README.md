@@ -11,7 +11,7 @@ Status: in development. See `docs/PLAN.md` for the plan and `docs/FEATURES.md` f
 - **Opponent Draft DNA:** the pick and ban tendencies an opponent repeats most, with counts and sample sizes.
 - **Fearless Shift Map:** how the opponent's priorities change from Game 1 to Game 5, which champions they save for later, and what they fall back to.
 - **Fearless Draft Room:** simulate or track a Bo1, Bo3 or Bo5 under hard or soft Fearless rules, with both teams' remaining pools.
-- **Live win-probability bar:** an estimate that updates as picks and bans are made, with a model card showing its accuracy.
+- **Live win-probability bar:** an estimate of each side's chances, with a model card showing its accuracy. On sample data it updates as picks and bans are made. On real matches it rests on team strength and the series score, because the draft did not measurably improve predictions.
 - **Pool exhaustion forecast:** in which game each player, on either team, runs out of comfortable picks.
 - **Deny recommendations and champion budget:** Fearless-specific moves, such as picking a champion to remove it from the opponent for the rest of the series.
 
@@ -35,9 +35,9 @@ python3 -m venv .venv && .venv/bin/pip install -e .
 .venv/bin/uvicorn app.main:app
 ```
 
-Then open http://127.0.0.1:8000. No GRID data, login or API keys are needed; everything runs on generated sample data, labelled as such.
+Then open http://127.0.0.1:8000. No GRID data, login or API keys are needed; without them everything runs on generated sample data, labelled as such. If you have built the local GRID store ([docs/GRID_DATA.md](docs/GRID_DATA.md)), the app uses it; set `RIFT_DATA=sample` to force sample data.
 
-- **Draft Room** (`/`): opens on a demo Bo5 with Games 1 and 2 locked and Game 3 ready to draft. The win bar shows the model's estimate. Hover a champion to see how placing it would change the estimate. The model card link shows the model's accuracy and calibration. Under the grid, Fearless deny lists picks that take a champion from the opponent for the rest of the series, and bans for this game, each with its evidence.
+- **Draft Room** (`/`): opens on a demo Bo5 with Games 1 and 2 locked and Game 3 ready to draft. The win bar shows the model's estimate. On sample data, hover a champion to see how placing it would change the estimate. The model card link shows the model's accuracy and calibration. Under the grid, Fearless deny lists picks that take a champion from the opponent for the rest of the series, and bans for this game, each with its evidence.
 - **Scouting** (`/scout`): has three sections.
   - Opponent Draft DNA answers Q1.
   - The Fearless Shift Map answers Q2.

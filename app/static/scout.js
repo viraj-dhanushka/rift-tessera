@@ -1,6 +1,6 @@
 // Rift Tessera Scouting (F1 Draft DNA, F2 Fearless Shift Map, F5 forecast). Renders the server's
 // scouting view; every number on screen arrives with its count and sample size.
-import { $, api, fill, h, toast } from "./common.js";
+import { $, api, fill, h, sourceLine, toast } from "./common.js";
 // ---------- state (mirrored in the URL so a view can be shared) ----------
 const params = new URLSearchParams(location.search);
 const st = {
@@ -161,7 +161,7 @@ async function loadScout() {
 }
 function renderAll(v) {
     document.querySelectorAll(".team-name").forEach(el => { el.textContent = v.team; });
-    $("source-banner").textContent = `${v.data_source.text} Source: ${v.data_source.label}, seed ${v.data_source.seed}.`;
+    $("source-banner").textContent = sourceLine(v.data_source);
     fill($("patch-chips"), ...st.allPatches.map(p => h("button", {
         class: "chip plain", type: "button", "aria-pressed": st.patches.length === 0 || st.patches.includes(p) ? "true" : "false",
         onclick: () => togglePatch(p),
@@ -195,9 +195,9 @@ async function boot() {
     const [meta, series] = await Promise.all([api("/api/meta"), api("/api/series")]);
     const names = meta.teams.map(t => t.name);
     if (!names.includes(st.team))
-        st.team = names[1] ?? names[0];
+        st.team = names.find(n => n === meta.demo_teams.them) ?? names[1] ?? names[0];
     if (!names.includes(st.us) || st.us === st.team)
-        st.us = names.find(n => n !== st.team) ?? names[0];
+        st.us = names.find(n => n === meta.demo_teams.us && n !== st.team) ?? names.find(n => n !== st.team) ?? names[0];
     const teamSel = $("team-select");
     const usSel = $("us-select");
     const fillTeams = () => {

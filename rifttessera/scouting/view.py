@@ -88,10 +88,15 @@ def forecast_view(fc: ForecastResult, teams: Sequence[str]) -> dict[str, Any]:
     }
 
 
+def patch_key(patch: str) -> tuple:
+    """Sort 15.9 before 15.10; names without numbers sort by their text."""
+    return tuple((0, int(x), "") if x.isdigit() else (1, 0, x) for x in patch.split("."))
+
+
 def filter_options(matches: Iterable[MatchRecord], team: str | None = None) -> dict[str, Any]:
     ms = [m for m in matches if team is None or team in m.team_names]
     dates = sorted(m.date for m in ms)
-    return {"patches": sorted({m.patch for m in ms}),
+    return {"patches": sorted({m.patch for m in ms}, key=patch_key),
             "first_date": dates[0] if dates else None, "last_date": dates[-1] if dates else None}
 
 

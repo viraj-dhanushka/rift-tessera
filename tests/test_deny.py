@@ -24,7 +24,7 @@ def _run(st, series_id="demo", **kw):
     us = st.us.get(series_id, web.DEMO_US)
     them = s.opponent_of(us)
     return deny_recommendations(s, st.service.ruleset(series_id), us, st.pools, st.service.champions,
-                                draft_dna(st.sample.matches, them), shift_map(st.sample.matches, them),
+                                draft_dna(st.data.matches, them), shift_map(st.data.matches, them),
                                 runs=150, **kw)
 
 
@@ -64,8 +64,8 @@ def test_ranked_by_forecast_effect(state):
 def test_low_sample_is_said(state):
     """With a high minimum sample every rate is thin, and every recommendation says so."""
     s = state.service.get("demo")
-    dna = draft_dna(state.sample.matches, web.DEMO_THEM, min_sample=10_000)
-    sm = shift_map(state.sample.matches, web.DEMO_THEM, min_sample=10_000)
+    dna = draft_dna(state.data.matches, web.DEMO_THEM, min_sample=10_000)
+    sm = shift_map(state.data.matches, web.DEMO_THEM, min_sample=10_000)
     r = deny_recommendations(s, state.service.ruleset("demo"), web.DEMO_US, state.pools, state.service.champions,
                              dna, sm, runs=100)
     assert r.picks and all(x.low_sample for x in r.picks + r.bans)

@@ -1,7 +1,7 @@
 // Rift Tessera Scouting (F1 Draft DNA, F2 Fearless Shift Map, F5 forecast). Renders the server's
 // scouting view; every number on screen arrives with its count and sample size.
 
-import { $, api, type Child, fill, h, toast } from "./common.js";
+import { $, api, type Child, type DataSource, fill, h, sourceLine, toast } from "./common.js";
 
 // ---------- types (mirror rifttessera/scouting/view.py) ----------
 
@@ -24,7 +24,7 @@ interface Shift {
   summary: string[]; style_drift: { available: boolean; reason: string };
 }
 interface ScoutView {
-  team: string; data_source: { label: string; seed: number; text: string };
+  team: string; data_source: DataSource;
   filter: { patches: string[] | null; since: string | null; until: string | null; min_sample: number };
   options: { patches: string[]; first_date: string | null; last_date: string | null };
   dna: DNA; shift: Shift;
@@ -37,7 +37,7 @@ interface Forecast {
   no_pool: string[]; teams: { team: string; players: FcPlayer[]; risks: string[] }[];
   series: string | null; played: number;
 }
-interface Meta { teams: { name: string; has_pool: boolean }[]; }
+interface Meta { teams: { name: string; has_pool: boolean }[]; demo_teams: { us: string; them: string }; }
 interface SeriesItem { id: string; format: string; mode: string; teams: string[]; ruleset: string; games: number; }
 
 // ---------- state (mirrored in the URL so a view can be shared) ----------
@@ -238,7 +238,7 @@ async function loadScout(): Promise<void> {
 
 function renderAll(v: ScoutView): void {
   document.querySelectorAll(".team-name").forEach(el => { el.textContent = v.team; });
-  $("source-banner").textContent = `${v.data_source.text} Source: ${v.data_source.label}, seed ${v.data_source.seed}.`;
+  $("source-banner").textContent = sourceLine(v.data_source);
   fill($("patch-chips"), ...st.allPatches.map(p => h("button", {
     class: "chip plain", type: "button", "aria-pressed": st.patches.length === 0 || st.patches.includes(p) ? "true" : "false",
     onclick: () => togglePatch(p),
@@ -272,8 +272,8 @@ function togglePatch(p: string): void {
 async function boot(): Promise<void> {
   const [meta, series] = await Promise.all([api<Meta>("/api/meta"), api<SeriesItem[]>("/api/series")]);
   const names = meta.teams.map(t => t.name);
-  if (!names.includes(st.team)) st.team = names[1] ?? names[0];
-  if (!names.includes(st.us) || st.us === st.team) st.us = names.find(n => n !== st.team) ?? names[0];
+  if (!names.includes(st.team)) st.team = names.find(n => n === meta.demo_teams.them) ?? names[1] ?? names[0];
+  if (!names.includes(st.us) || st.us === st.team) st.us = names.find(n => n === meta.demo_teams.us && n !== st.team) ?? names.find(n => n !== st.team) ?? names[0];
   const teamSel = $("team-select") as HTMLSelectElement;
   const usSel = $("us-select") as HTMLSelectElement;
   const fillTeams = () => {

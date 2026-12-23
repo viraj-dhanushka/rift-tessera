@@ -3,8 +3,9 @@ and Scouting pages.
 
 Run: uvicorn app.main:app --reload   (then open http://127.0.0.1:8000)
 
-State is held in memory for one process. The demo series is built from generated sample
-data (labelled "generated") so the app works with no GRID data and no keys (N1, N8).
+State is held in memory for one process. The app uses GRID matches if the local store has been
+built (python -m rifttessera.data.grid). Otherwise it uses generated sample data, labelled
+"generated", so it works with no GRID data and no keys (N1, N8). RIFT_DATA=sample forces that.
 """
 from __future__ import annotations
 
@@ -17,7 +18,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from rifttessera.data.sample import SampleData, generate
+from rifttessera.data.dataset import Dataset, load_dataset, sample_dataset
 from rifttessera.data import sample as sample_module
 from rifttessera.forecast.simulate import run_forecast
 from rifttessera.model.live import live_estimate
@@ -28,7 +29,7 @@ from rifttessera.scouting.shift import shift_map
 from rifttessera.scouting.tendencies import draft_dna
 from rifttessera.scouting.view import dna_view, filter_options, forecast_view, make_filter, shift_view
 from rifttessera.series.auditlog import AuditLog
-from rifttessera.series.models import ROLES, MatchRecord, Player, PoolEntry, Team
+from rifttessera.series.models import ROLES, MatchRecord, Player, PoolEntry, Side, Team
 from rifttessera.series.rules import FEARLESS_MODES, RuleSetError, builtin_ruleset
 from rifttessera.series.service import SeriesError, SeriesNotFound, SeriesService
 from rifttessera.series.view import draft_view, ruleset_view
@@ -36,15 +37,15 @@ from rifttessera.series.view import draft_view, ruleset_view
 STATIC = Path(__file__).with_name("static")
 ACTOR = "coach"
 DEMO_ID = "demo"
-DEMO_US, DEMO_THEM = "Granite Owls", "Ember Tide"
+DEMO_US, DEMO_THEM = "Granite Owls", "Ember Tide"  # the sample data's demo teams
 
 
 class AppState:
-    def __init__(self, seed: int = 7) -> None:
+    def __init__(self, data: Dataset | None = None, seed: int = 7) -> None:
         self.lock = threading.RLock()
-        self.sample: SampleData = generate(seed)
-        self.service = SeriesService(log=AuditLog())
-        self.pools: dict[str, tuple[PoolEntry, ...]] = dict(self.sample.pools)
+        self.data = data or sample_dataset(seed)
+        self.service = SeriesService(champions=self.data.champions, log=AuditLog())
+        self.pools: dict[str, tuple[PoolEntry, ...]] = dict(self.data.pools)
         self.us: dict[str, str] = {}
         self.labels: dict[str, str] = {}
         self.forecasts: dict[tuple, dict[str, Any]] = {}
@@ -52,30 +53,39 @@ class AppState:
         self.win: WinModel | None = None
         self.win_error = ""
         try:
-            self.win = train_win_model(self.sample.matches, self.sample.pools)
+            self.win = train_win_model(self.data.matches, self.data.pools, history=self.data.history)
         except ValueError as e:  # the bar is hidden and says why (F4)
             self.win_error = str(e)
         self._build_demo()
 
     def _build_demo(self) -> None:
-        """A live Bo5 with Games 1 and 2 replayed from a generated sample series, Game 3 open."""
-        match = _find_match(self.sample.matches, DEMO_US, DEMO_THEM)
-        a, b = self.sample.team(DEMO_US), self.sample.team(DEMO_THEM)
+        """A live Bo5 with Games 1 and 2 replayed from a series in the data, Game 3 open."""
+        data = self.data
+        us, them = data.demo_teams
+        match = next((m for m in data.matches if m.id == data.demo_match), None) or _find_match(data.matches, us, them)
+        a, b = (match.team_a, match.team_b) if match.team_a.name == us else (match.team_b, match.team_a)
         svc = self.service
         svc.create_series(DEMO_ID, "bo5", "hard_fearless", a, b, actor="sample-loader")
-        self.us[DEMO_ID] = DEMO_US
-        self.labels[DEMO_ID] = f"Sample: Games 1-2 replayed from generated series {match.id}"
+        self.us[DEMO_ID] = us
+        if data.seed is not None:
+            self.labels[DEMO_ID] = f"Sample: Games 1-2 replayed from generated series {match.id}"
+        else:
+            self.labels[DEMO_ID] = (f"Demo: Games 1-2 replayed from {data.events.get(match.id, 'series ' + match.id)}, {match.date}. "
+                                    "Pools, scouting and the win estimate use the whole data set, including the rest of this series")
         for g in match.games[:2]:
-            svc.start_game(DEMO_ID, g.blue, actor="sample-loader")
+            svc.start_game(DEMO_ID, g.blue, actor="sample-loader", first=g.first)
             for act in g.actions:
                 svc.place(DEMO_ID, act.champion, actor="sample-loader", role=act.role, player=act.player)
             svc.lock_game(DEMO_ID, g.number, actor="sample-loader", winner=g.winner)
-        last = svc.get(DEMO_ID).games[-1]
-        svc.start_game(DEMO_ID, svc.get(DEMO_ID).opponent_of(last.winner), actor="sample-loader")
+        if data.demo_match and len(match.games) > 2:  # open Game 3 with its real sides and draft order
+            blue, first = match.games[2].blue, match.games[2].first
+        else:
+            blue, first = svc.get(DEMO_ID).opponent_of(svc.get(DEMO_ID).games[-1].winner), Side.BLUE
+        svc.start_game(DEMO_ID, blue, actor="sample-loader", first=first)
 
     def team_for(self, name: str) -> Team:
         name = name.strip()
-        for t in self.sample.teams:
+        for t in self.data.teams:
             if t.name == name:
                 return t
         if not name:
@@ -91,11 +101,21 @@ def _find_match(matches: tuple[MatchRecord, ...], x: str, y: str) -> MatchRecord
             return m
     if candidates:
         return candidates[0]
-    raise RuntimeError(f"no generated Bo5 between {x} and {y}")
+    raise RuntimeError(f"no Bo5 between {x} and {y}")
 
 
-state = AppState()
+state = AppState(load_dataset())
 app = FastAPI(title="Rift Tessera", version="0.1.0")
+
+
+@app.middleware("http")
+async def revalidate(request, call_next):
+    """Browsers must check for a newer page or script, so an update never runs against an old copy."""
+    response = await call_next(request)
+    response.headers.setdefault("Cache-Control", "no-cache")
+    return response
+
+
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
@@ -127,8 +147,7 @@ def _view(series_id: str, game: int | None, us: str | None = None) -> dict[str, 
         view["win"] = live_estimate(state.win, s, game, step, state.pools, state.service.champions,
                                     [t["champion"] for t in view["grid"] if t["can_place"]],
                                     cs["open_roles"] if cs else (), state.win_error)
-        view["data_source"] = {"label": "generated", "seed": state.sample.seed,
-                               "text": "Generated sample data. Not real match data."}
+        view["data_source"] = state.data.info()
         return view
 
 
@@ -150,11 +169,12 @@ def scout_page() -> FileResponse:
 def meta() -> dict[str, Any]:
     with state.lock:
         return {
-            "teams": [{"name": t.name, "has_pool": t.name in state.pools} for t in state.sample.teams],
+            "teams": [{"name": t.name, "has_pool": t.name in state.pools} for t in state.data.teams],
             "rulesets": [ruleset_view(builtin_ruleset(m)) for m in FEARLESS_MODES],
             "formats": ["bo1", "bo3", "bo5"],
             "roles": list(ROLES),
-            "data_source": {"label": "generated", "seed": state.sample.seed},
+            "demo_teams": {"us": state.data.demo_teams[0], "them": state.data.demo_teams[1]},
+            "data_source": state.data.info(),
         }
 
 
@@ -177,6 +197,7 @@ class CreateSeries(BaseModel):
     team_b: str = Field(min_length=1, max_length=40)
     us: str | None = None
     blue: str | None = None
+    first: Side = Side.BLUE
 
 
 @app.post("/api/series")
@@ -186,7 +207,8 @@ def create_series(body: CreateSeries) -> dict[str, Any]:
         _run(state.service.create_series, body.id, body.format, body.ruleset, a, b, ACTOR)
         state.us[body.id] = body.us if body.us in (a.name, b.name) else a.name
         state.labels[body.id] = "New series"
-        _run(state.service.start_game, body.id, body.blue if body.blue in (a.name, b.name) else a.name, ACTOR)
+        _run(state.service.start_game, body.id, body.blue if body.blue in (a.name, b.name) else a.name, ACTOR,
+             first=body.first)
         return _view(body.id, None)
 
 
@@ -248,11 +270,12 @@ def reopen(series_id: str, body: Reopen) -> dict[str, Any]:
 
 class StartGame(BaseModel):
     blue: str
+    first: Side = Side.BLUE  # which side starts the draft
 
 
 @app.post("/api/series/{series_id}/start")
 def start(series_id: str, body: StartGame) -> dict[str, Any]:
-    g = _run(state.service.start_game, series_id, body.blue, ACTOR)
+    g = _run(state.service.start_game, series_id, body.blue, ACTOR, first=body.first)
     return _view(series_id, g.number)
 
 
@@ -297,30 +320,36 @@ def log_export(series_id: str) -> PlainTextResponse:
 
 # ----- scouting (F1, F2) and forecast (F5) -----
 
-def _sample_team(name: str) -> Team:
-    for t in state.sample.teams:
+def _known_team(name: str) -> Team:
+    for t in state.data.teams:
         if t.name == name:
             return t
     raise HTTPException(status_code=404, detail=f"no scouting data for team {name!r}")
+
+
+def _source_names(sources: tuple[str, ...]) -> list[str]:
+    """Series IDs with the event, date and teams where the data has them."""
+    by_key = {f"{m.source}:{m.id}": m for m in state.data.matches if m.id in state.data.events}
+    return [f"{s} · {m.date} · {state.data.events[m.id]} · {' vs '.join(m.team_names)}" if (m := by_key.get(s)) else s
+            for s in sources]
 
 
 @app.get("/api/scout")
 def scout(team: str, patch: list[str] | None = Query(default=None), since: str | None = None,
           until: str | None = None, min_sample: int = Query(default=DEFAULT_MIN_SAMPLE, ge=1, le=50)) -> dict[str, Any]:
     """Draft DNA and Fearless Shift Map for one team, from the filtered games only."""
-    _sample_team(team)
+    _known_team(team)
     flt = make_filter(patch, since, until)
-    matches = state.sample.matches
+    matches = state.data.matches
     dna = draft_dna(matches, team, flt, min_sample)
     sm = shift_map(matches, team, flt, min_sample)
     return {
         "team": team,
-        "data_source": {"label": "generated", "seed": state.sample.seed,
-                        "text": "Generated sample data. Not real match data."},
+        "data_source": state.data.info(),
         "filter": {"patches": list(flt.patches) if flt.patches else None, "since": flt.since,
                    "until": flt.until, "min_sample": min_sample},
         "options": filter_options(matches, team),
-        "dna": dna_view(dna),
+        "dna": {**dna_view(dna), "sources": _source_names(dna.sources)},
         "shift": shift_view(sm),
     }
 
@@ -347,7 +376,7 @@ def forecast(us: str | None = None, them: str | None = None, series: str | None 
         else:
             if not us or not them or us == them:
                 raise HTTPException(status_code=422, detail="choose two different teams, or a series")
-            teams = (_sample_team(us), _sample_team(them))
+            teams = (_known_team(us), _known_team(them))
             rs = _run(builtin_ruleset, ruleset)
             fmt = format
             context = {"series": None, "played": 0}
@@ -361,7 +390,7 @@ def forecast(us: str | None = None, them: str | None = None, series: str | None 
         if len(state.forecasts) > 64:
             state.forecasts.clear()
         state.forecasts[key] = forecast_view(fc, [t.name for t in teams])
-    return {**state.forecasts[key], **context, "data_source": {"label": "generated", "seed": state.sample.seed}}
+    return {**state.forecasts[key], **context, "data_source": state.data.info()}
 
 
 # ----- deny recommendations (F6) -----
@@ -377,9 +406,9 @@ def deny(series_id: str, us: str | None = None, seed: int = Query(default=1, ge=
         them = s.opponent_of(perspective)
         key = (series_id, perspective, seed, runs, s.games, tuple(sorted(state.pools.items())))
         if key not in state.denies:
-            known = {t.name for m in state.sample.matches for t in (m.team_a, m.team_b)}
-            dna = draft_dna(state.sample.matches, them) if them in known else None
-            sm = shift_map(state.sample.matches, them) if them in known else None
+            known = {t.name for m in state.data.matches for t in (m.team_a, m.team_b)}
+            dna = draft_dna(state.data.matches, them) if them in known else None
+            sm = shift_map(state.data.matches, them) if them in known else None
             cs = view["current_step"]
             ours_now = bool(cs) and cs["team"] == perspective
             w = view["win"]
@@ -398,7 +427,7 @@ def deny(series_id: str, us: str | None = None, seed: int = Query(default=1, ge=
                 "scouting_games": dna.games if dna else 0,
                 "picks": [_rec(x) for x in r.picks], "bans": [_rec(x) for x in r.bans],
             }
-        return {**state.denies[key], "data_source": {"label": "generated", "seed": state.sample.seed}}
+        return {**state.denies[key], "data_source": state.data.info()}
 
 
 def _rec(x) -> dict[str, Any]:
@@ -412,6 +441,12 @@ def _rec(x) -> dict[str, Any]:
 def win_model_card() -> dict[str, Any]:
     if state.win is None:
         raise HTTPException(status_code=404, detail=f"no trained win model: {state.win_error or 'not trained'}")
+    if state.data.seed is None:
+        return {**state.win.card, "note": (
+            "Trained and tested on official GRID matches. Team form and ratings come only from games on earlier days, "
+            "plus the score of the series so far. "
+            + ("Picks and bans also move the estimate." if state.win.uses_draft else
+               "Picks and bans do not move the estimate: adding them did not measurably improve predictions."))}
     return {**state.win.card, "generator": {
         "text": ("Trained and tested on generated sample data. The generator gives blue a win chance from team "
                  f"strength (drawn from {sample_module.STRENGTH_RANGE[0]}-{sample_module.STRENGTH_RANGE[1]}), "

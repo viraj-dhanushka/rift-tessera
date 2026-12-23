@@ -1,6 +1,6 @@
 // Rift Tessera Draft Room (F3, F12 UI). Renders the server's draft view; holds no draft rules itself.
 
-import { $, api, type Child, fill, h, plural, post, toast } from "./common.js";
+import { $, api, type Child, type DataSource, fill, h, plural, post, sourceLine, toast } from "./common.js";
 
 // ---------- types (mirror rifttessera/series/view.py) ----------
 
@@ -29,7 +29,7 @@ interface View {
   current_step: CurrentStep | null; can_start_game: boolean; next_game: number | null; suggested_blue: string;
   grid: Tile[]; locked_count: Record<string, number>; pools: PoolTeam[]; conflicts: Conflict[];
   champions: { version: number; patch: string; count: number };
-  data_source: { label: string; seed: number; text: string };
+  data_source: DataSource;
   win: WinView;
 }
 interface WinFactor { key: string; label: string; blue: number; red: number; weight: number; points: number; favours: Side | null; }
@@ -37,7 +37,7 @@ interface Candidate { p_blue: number; role: string | null; points_for_acting: nu
 type WinView =
   | { available: false; reason: string }
   | { available: true; p_blue: number; version: string; label: string; base: number; factors: WinFactor[];
-      blue_team: string; red_team: string; winner: string | null; steps_done: number; candidates: Record<string, Candidate> };
+      blue_team: string; red_team: string; winner: string | null; steps_done: number; uses_draft: boolean; candidates: Record<string, Candidate> };
 interface ModelCard {
   version: string; label: string; method: string; sources: string[]; ridge: number; intercept: number;
   training: { series: number; games: number; states: number; patches: string[]; first_date: string; last_date: string };
@@ -45,6 +45,8 @@ interface ModelCard {
              brier_full_draft: number | null; brier_before_draft: number | null; brier_baseline: number | null; baseline_text: string };
   calibration: { lo: number; hi: number; games: number; mean_predicted: number | null; observed: number | null }[];
   features: { key: string; label: string; description: string; weight: number }[];
+  note?: string;
+  draft_test?: { brier_without: number; brier_with: number; gain: number; gain_low: number; gain_high: number; used: boolean };
   generator?: { text: string; comfort_edge_points: number; blue_edge_points: number };
 }
 interface DenyRec { kind: "pick" | "ban"; champion: string; score: number; headline: string; evidence: string[]; low_sample: boolean; }
@@ -302,7 +304,7 @@ function renderTop(v: View): void {
   badge.title = v.series.mode === "plan" ? "A what-if branch. Changes here never touch the live series." : "The real series record.";
   const us = $<HTMLSelectElement>("us-select");
   fill(us, ...v.series.teams.map(t => h("option", { value: t, selected: t === v.series.us }, t)));
-  $("source-banner").textContent = `${v.data_source.text} Source: ${v.data_source.label}, seed ${v.data_source.seed}.` +
+  $("source-banner").textContent = sourceLine(v.data_source) +
     (v.series.label ? ` ${v.series.label}.` : "");
 }
 
@@ -417,6 +419,8 @@ function renderWinbar(): void {
         : h("span", { class: "wb-why" }, "Why: ",
             ...(top.length ? top.map((f, i) => h("span", { class: `wb-f ${f.favours}`, title: `${f.label}: blue ${f.blue}, red ${f.red}` },
                 `${i ? " · " : ""}${f.label} ${pts(f.points)} for ${f.favours === "blue" ? w.blue_team : w.red_team}`)) : ["even so far"])),
+      w.uses_draft ? null : h("span", { class: "muted", title: "Adding picks and bans did not measurably improve predictions on real matches. See the model card." },
+        "Team strength only: picks don't move this"),
       w.winner ? h("span", { class: "wb-result" }, `Result: ${w.winner} won`) : null,
       h("button", { class: "rules-link", type: "button", onclick: () => void showModelCard() }, `model ${w.version}`)));
 }
@@ -668,13 +672,19 @@ function reopenDialog(v: View): void {
   }, "Reopen");
 }
 
+/** Since 2026 the side that drafts first is chosen separately from the map side. */
+function firstSelect(): HTMLElement {
+  return h("select", { name: "first" }, h("option", { value: "blue" }, "Blue side"), h("option", { value: "red" }, "Red side"));
+}
+
 function startGameDialog(v: View): void {
   const sel = h("select", { name: "blue" }, ...v.series.teams.map(t => h("option", { value: t, selected: t === v.suggested_blue }, t)));
   openDialog(`Start Game ${v.next_game}`, [
     field("Blue side", sel),
+    field("Drafts first", firstSelect()),
     h("p", { class: "muted small" }, "Suggested: the loser of the last game, a common side-selection convention. Check your league's rules."),
   ], async fd => {
-    setView(await post<View>(`/api/series/${v.series.id}/start`, { blue: fd.get("blue") }));
+    setView(await post<View>(`/api/series/${v.series.id}/start`, { blue: fd.get("blue"), first: fd.get("first") }));
     $("search").focus();
   }, "Start");
 }
@@ -731,19 +741,25 @@ async function showModelCard(): Promise<void> {
   const dlg = $<HTMLDialogElement>("dlg");
   const num = (x: number | null, f = (n: number) => n.toFixed(3)) => (x === null ? h("span", { class: "not-set" }, "not available") : f(x));
   const ho = card.holdout;
+  const dt = card.draft_test;
   const comfort = card.features.find(f => f.key === "comfort");
   fill(dlg, h("div", { class: "card-wide" },
     h("h2", {}, "Win model card"),
     h("p", { class: "muted small" }, h("span", { class: "est" }, card.label), ` ${card.version} · ${card.method}.`),
-    card.generator ? h("p", { class: "gen-note" }, card.generator.text) : null,
+    card.generator || card.note ? h("p", { class: "gen-note" }, card.generator?.text ?? card.note ?? "") : null,
     h("div", { class: "card-grid" },
       h("div", {},
         h("h3", {}, "Holdout (latest series, not used in training)"),
         h("dl", {},
           h("dt", {}, "Games"), h("dd", {}, `${ho.games} in ${ho.series} series (${ho.first_date} to ${ho.last_date})`),
-          h("dt", {}, "Accuracy, full draft"), h("dd", {}, num(ho.accuracy_full_draft, n => `${(n * 100).toFixed(1)}%`)),
-          h("dt", {}, "Brier, full draft"), h("dd", {}, num(ho.brier_full_draft), h("span", { class: "muted" }, " (lower is better)")),
-          h("dt", {}, "Brier, before the draft"), h("dd", {}, num(ho.brier_before_draft), h("span", { class: "muted" }, " (team form only)")),
+          h("dt", {}, dt ? "Accuracy" : "Accuracy, full draft"), h("dd", {}, num(ho.accuracy_full_draft, n => `${(n * 100).toFixed(1)}%`)),
+          h("dt", {}, dt ? "Brier" : "Brier, full draft"), h("dd", {}, num(ho.brier_full_draft), h("span", { class: "muted" }, " (lower is better)")),
+          ...(dt ? [
+            h("dt", {}, "Brier with the draft added"), h("dd", {}, num(dt.brier_with, n => n.toFixed(4)), h("span", { class: "muted" },
+              ` (${dt.brier_without.toFixed(4)} without; gain ${dt.gain.toFixed(4)}, 95% interval ${dt.gain_low.toFixed(4)} to ${dt.gain_high.toFixed(4)})`)),
+          ] : [
+            h("dt", {}, "Brier, before the draft"), h("dd", {}, num(ho.brier_before_draft), h("span", { class: "muted" }, " (team form only)")),
+          ]),
           h("dt", {}, "Brier, baseline"), h("dd", {}, num(ho.brier_baseline), h("span", { class: "muted" }, ` (${ho.baseline_text})`))),
         h("h3", {}, "Training"),
         h("dl", {},
@@ -759,7 +775,7 @@ async function showModelCard(): Promise<void> {
         ...card.features.map(f => h("tr", {}, h("th", {}, f.label), h("td", {}, f.weight.toFixed(3)), h("td", { class: "muted" }, f.description))))),
     card.generator && comfort ? h("p", { class: "muted small" },
       `Recovery check: the generator adds ${card.generator.comfort_edge_points} points per comfort pick; the learned comfort weight ${comfort.weight.toFixed(3)} is about ${(100 * comfort.weight / 4).toFixed(1)} points near 50%.`) : null,
-    h("p", { class: "muted small" }, "Features use only what is known at the current draft step: team form from other series, and the picks and bans placed so far."),
+    h("p", { class: "muted small" }, "Features use only what is known at the current draft step."),
     h("div", { class: "actions" }, h("button", { class: "btn primary", type: "button", onclick: () => dlg.close() }, "Close"))));
   dlg.showModal();
   dlg.scrollTop = 0; // showModal focuses the Close button at the bottom; start reading at the top
@@ -789,13 +805,14 @@ async function newSeriesDialog(): Promise<void> {
   openDialog("New series", [
     dl,
     h("div", { class: "row" }, field("Team A (us)", a), field("Team B", b)),
-    h("p", { class: "muted small" }, "Pick a sample team to get its generated player pools, or type a new name (no pool until F10 import)."),
+    h("p", { class: "muted small" }, "Pick a listed team to get its player pools, or type a new name (no pool until F10 import)."),
     h("div", { class: "row" },
       field("Format", h("select", { name: "format" }, ...meta.formats.map(f => h("option", { value: f, selected: f === "bo5" }, f.toUpperCase())))),
       field("Rule set", rsSel)),
     card,
     h("div", { class: "row" },
       field("Game 1 blue side", h("select", { name: "blue" }, h("option", { value: "a" }, "Team A"), h("option", { value: "b" }, "Team B"))),
+      field("Drafts first", firstSelect()),
       field("Series id", h("input", { type: "text", name: "id", value: id, required: true, pattern: "[A-Za-z0-9_-]+", maxlength: 40 }))),
   ], async fd => {
     const ta = String(fd.get("team_a")).trim();
@@ -803,7 +820,7 @@ async function newSeriesDialog(): Promise<void> {
     st.viewing = null;
     setView(await post<View>("/api/series", {
       id: fd.get("id"), format: fd.get("format"), ruleset: fd.get("ruleset"),
-      team_a: ta, team_b: tb, us: ta, blue: fd.get("blue") === "b" ? tb : ta,
+      team_a: ta, team_b: tb, us: ta, blue: fd.get("blue") === "b" ? tb : ta, first: fd.get("first"),
     }));
     toast("Series created. Game 1 is open.", true);
     $("search").focus();

@@ -45,6 +45,13 @@ class RuleSet:
     def steps(self) -> tuple[Step, ...]:
         return self.require("phase_order")
 
+    def steps_for(self, first: Side) -> tuple[Step, ...]:
+        """The draft order when `first` starts: the rule set's order, with sides swapped if needed."""
+        steps = self.steps
+        if not steps or steps[0][1] is first:
+            return steps
+        return tuple((phase, side.other) for phase, side in steps)
+
     @property
     def is_fearless(self) -> bool:
         return self.fearless_mode in ("hard_fearless", "soft_fearless")

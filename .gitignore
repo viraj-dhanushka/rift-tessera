@@ -28,3 +28,10 @@ htmlcov/
 # Data: GRID data never goes in git; local stores are rebuilt from scripts
 data/grid/
 *.duckdb
+
+# Sky's The Limit 2026 hackathon data and anything built from it: licensed, must not be committed
+stl-hackathon-2026-grid-starter/
+*.zst
+*.jsonl
+*.parquet
+*.sqlite

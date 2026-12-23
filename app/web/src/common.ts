@@ -21,6 +21,9 @@ export function fill(el: HTMLElement, ...kids: Child[]): void {
   el.replaceChildren();
   for (const k of kids) if (k !== null && k !== undefined && k !== false) el.append(k instanceof Node ? k : String(k));
 }
+/** Where the match data comes from; `seed` is set only for generated data. */
+export interface DataSource { label: string; seed: number | null; text: string; }
+export const sourceLine = (d: DataSource) => `${d.text} Source: ${d.label}${d.seed === null ? "" : `, seed ${d.seed}`}.`;
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {

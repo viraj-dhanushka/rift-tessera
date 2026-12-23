@@ -27,13 +27,13 @@ def ruleset_view(rs: RuleSet) -> dict[str, Any]:
     }
 
 
-def step_labels(rs: RuleSet) -> list[dict[str, Any]]:
+def step_labels(rs: RuleSet, first: Side = Side.BLUE) -> list[dict[str, Any]]:
     """Each rule-set step with its phase block ("Ban phase 1", "Pick phase 2") and a per-side counter."""
     out = []
     block = {Phase.BAN: 0, Phase.PICK: 0}
     count = {(Phase.BAN, Side.BLUE): 0, (Phase.BAN, Side.RED): 0, (Phase.PICK, Side.BLUE): 0, (Phase.PICK, Side.RED): 0}
     prev = None
-    for i, (phase, side) in enumerate(rs.steps):
+    for i, (phase, side) in enumerate(rs.steps_for(first)):
         if phase is not prev:
             block[phase] += 1
             prev = phase
@@ -56,7 +56,7 @@ def _game_summary(g: Game, total_steps: int) -> dict[str, Any]:
     else:
         state = "in_progress"
     return {"number": g.number, "blue": g.blue, "red": g.red, "locked": g.locked,
-            "winner": g.winner, "state": state, "steps_done": len(g.actions)}
+            "winner": g.winner, "first": g.first.value, "state": state, "steps_done": len(g.actions)}
 
 
 def _actions(g: Game) -> list[dict[str, Any]]:
@@ -154,7 +154,7 @@ def draft_view(service: SeriesService, series_id: str, game_no: int | None, us: 
         g = None
     locks = service.locks(series_id, number)
     step = service.next_step(series_id, number) if g is not None else None
-    labels = step_labels(rs)
+    labels = step_labels(rs, g.first if g is not None else Side.BLUE)
     current = None
     if g is not None and step is not None and not g.locked:
         lab = labels[len(g.actions)]

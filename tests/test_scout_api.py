@@ -32,6 +32,7 @@ def test_scout_page_served(client):
     assert r.status_code == 200 and "scout.js" in r.text
     assert client.get("/static/scout.js").status_code == 200
     assert client.get("/static/common.js").status_code == 200
+    assert client.get("/static/scout.js").headers["cache-control"] == "no-cache"
 
 
 def test_every_rate_carries_count_and_total(client):

@@ -60,7 +60,7 @@ class SeriesService:
     def next_step(self, series_id: str, game_no: int | None = None) -> tuple[Phase, Side] | None:
         s = self.get(series_id)
         g = self._game(s, game_no)
-        steps = self._rulesets[series_id].steps
+        steps = self._rulesets[series_id].steps_for(g.first)
         return steps[len(g.actions)] if len(g.actions) < len(steps) else None
 
     def grid(self, series_id: str, game_no: int, us: str) -> dict[str, Status]:
@@ -97,7 +97,7 @@ class SeriesService:
         self.log.append(series_id, "create_series", f"{fmt} {team_a.name} vs {team_b.name}, rule set {rs.name}, {mode}", actor)
         return s
 
-    def start_game(self, series_id: str, blue_team: str, actor: str) -> Game:
+    def start_game(self, series_id: str, blue_team: str, actor: str, first: Side = Side.BLUE) -> Game:
         s = self.get(series_id)
         if blue_team not in s.team_names:
             raise SeriesError(f"{blue_team!r} is not in this series")
@@ -108,9 +108,9 @@ class SeriesService:
         needed = s.max_games // 2 + 1
         if any(w >= needed for w in self.wins(series_id).values()):
             raise SeriesError("the series is already decided")
-        g = Game(len(s.games) + 1, blue_team, s.opponent_of(blue_team))
+        g = Game(len(s.games) + 1, blue_team, s.opponent_of(blue_team), first=first)
         self._series[series_id] = s.with_game(g)
-        self.log.append(series_id, "start_game", f"Game {g.number}: {g.blue} blue, {g.red} red", actor)
+        self.log.append(series_id, "start_game", f"Game {g.number}: {g.blue} blue, {g.red} red, {first.value} drafts first", actor)
         return g
 
     def place(self, series_id: str, champion: str, actor: str, role: str | None = None,

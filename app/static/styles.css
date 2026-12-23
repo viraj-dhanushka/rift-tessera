@@ -94,7 +94,7 @@ a.btn { color: var(--text); }
 .center { grid-area: center; }
 @media (max-width: 980px) {
   .room { grid-template-columns: 1fr 1fr; grid-template-areas: "blue red" "center center"; }
-  .team-panel { position: static; }
+  .room .team-panel { position: static; }
 }
 
 .team-panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; position: sticky; top: 12px; }

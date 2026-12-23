@@ -7,7 +7,7 @@ version = "0.1.0"
 description = "Rift Tessera: Fearless Draft prep and opponent scouting for League of Legends coaches"
 requires-python = ">=3.11"
 license = { text = "MIT" }
-dependencies = ["duckdb", "fastapi", "uvicorn", "jinja2", "pydantic>=2", "pyyaml", "mcp", "pytest", "hypothesis", "httpx"]
+dependencies = ["duckdb", "zstandard", "fastapi", "uvicorn", "jinja2", "pydantic>=2", "pyyaml", "mcp", "pytest", "hypothesis", "httpx"]
 [tool.setuptools.packages.find]
 include = ["rifttessera*", "app*", "mcp_tools*"]
 [tool.setuptools.package-data]

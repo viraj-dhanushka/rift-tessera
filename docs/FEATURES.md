@@ -140,6 +140,8 @@ Each feature lists purpose, behaviour, acceptance criteria (EARS style), data an
 
 **Purpose.** The "live draft win-rate impact" item: show how the current draft state affects predicted odds as picks and bans are made.
 
+**Decision, 23 Dec 2026.** On real matches the bar stays still while drafting. It rests on team strength and the series score, because adding the draft did not measurably improve predictions (see `docs/GRID_DATA.md`). The hover change below applies to sample data only. Revisit if more data becomes available.
+
 **Behaviour.**
 - A bar above the Draft Room shows the estimated blue-side win probability for the current draft state.
 - Hovering a candidate pick or ban shows the change it would make ("+3.1 pts").
@@ -184,7 +186,7 @@ Each feature lists purpose, behaviour, acceptance criteria (EARS style), data an
 
 **Behaviour.**
 - For the current draft state, rank candidate picks by **deny value**: how much of the opponent's expected later-game strength they remove, using F5's forecast and F1's priorities.
-- Rank candidate bans by single-game impact (from F4) and by how they push the opponent toward weaker fallbacks (from F2).
+- Rank candidate bans by single-game impact (from F4, on sample data only) and by how they push the opponent toward weaker fallbacks (from F2).
 - Each recommendation is one sentence with its evidence, for example "Pick Azir now: it is their mid's top comfort pick (9/12 games); the forecast drops their Game 4 mid comfort pool from 3 to 1."
 - The coach can pin, dismiss or note each recommendation. Pinned items go to the prep sheet (F11).
 
@@ -380,7 +382,7 @@ Repository changes:
 1. **0:00** Problem: Cloud9 prepares for a Bo5 Fearless series. Today this takes hours of sheets and VODs.
 2. **0:20** Opponent Draft DNA: top 5 repeating tendencies, with counts (Q1).
 3. **0:45** Fearless Shift Map: what they save for Games 3 to 5 and what they fall back to (Q2).
-4. **1:10** Draft Room with Games 1 and 2 locked. The win bar moves while candidate picks are hovered.
+4. **1:10** Draft Room with Games 1 and 2 locked. The win bar shows team strength and the series score. Open the model card: we tested the draft, found no measurable gain, and do not show a number we cannot support. Then place a pick and show the deny list update.
 5. **1:45** Deny recommendation and the opponent target list from the forecast.
 6. **2:10** Champion budget: two branches compared; one keeps a comfort mid pick for Game 5.
 7. **2:35** Prep sheet, then a short clip of the build in PyCharm and Air.
