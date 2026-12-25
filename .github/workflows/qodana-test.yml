@@ -1,69 +1,34 @@
-# TEST BRANCH ONLY: does the gate fail when it should? Uses the real qodana.yaml.
-name: Gate test
+# TEST BRANCH ONLY: the project's own tests on a clean machine, on the oldest and newest Python.
+name: Test suite
 on:
   push:
     branches: [qodana-setup]
 permissions:
   contents: read
 jobs:
-  try:
-    name: ${{ matrix.name }}
+  tests:
+    name: Python ${{ matrix.python }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: renamed-function-changed-files-only
-            depth: 0
-          - name: renamed-function-every-file
-            depth: 1
+        python: ["3.11", "3.13"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: ${{ matrix.depth }}
           persist-credentials: false
-      - id: prep
-        env:
-          NAME: ${{ matrix.name }}
-        run: |
-          git config user.name test && git config user.email test@example.com
-          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          sed -i 's/^def describe_lock(/def explain_lock(/' rifttessera/series/locks.py # view.py and others still import the old name
-          git add -A && git commit -qm "Break something on purpose" && git show --stat HEAD
-      - id: scan
-        name: Qodana scan
-        continue-on-error: true
-        uses: JetBrains/qodana-action@190c8a80ad0bd07a33eab63aa7f0c2f36ce6c623 # v2026.3.4
+      - uses: actions/setup-python@v6
         with:
-          args: ${{ matrix.name == 'renamed-function-changed-files-only' && format('--commit {0}', steps.prep.outputs.base) || '' }}
-          use-annotations: false
-          pr-mode: false
-          cache-default-branch-only: true
-      - name: Result
-        if: always()
-        env:
-          RESULTS: ${{ runner.temp }}/qodana/results
-          OUTCOME: ${{ steps.scan.outcome }}
-          NAME: ${{ matrix.name }}
+          python-version: ${{ matrix.python }}
+      - run: pip install --quiet -e . 2>&1 | tee install.txt
+      - if: always()
         run: |
-          python3 - <<'PY'
-          import json, os, pathlib
-          from collections import Counter
-          root = pathlib.Path(os.environ["RESULTS"]); sarif = root / "qodana.sarif.json"
+          pytest -q 2>&1 | tee tests.txt || true
+          python - <<'PY'
+          import importlib.metadata as m, pathlib, platform
           esc = lambda s: s.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
-          head = f"{os.environ['NAME']}: the gate {'FAILED the check' if os.environ['OUTCOME'] == 'failure' else 'let it pass'} ({os.environ['OUTCOME']})"
-          if not sarif.exists():
-              print("::notice title=RESULT::" + esc(head + "\nno report was written; files: " + ", ".join(sorted(x.name for x in root.glob("*"))[:20])))
-              raise SystemExit
-          run = json.loads(sarif.read_text())["runs"][0]
-          rows = []
-          for r in run.get("results", []):
-              loc = (r.get("locations") or [{}])[0].get("physicalLocation", {})
-              rows.append((loc.get("artifactLocation", {}).get("uri", "-"), loc.get("region", {}).get("startLine", 0), r["ruleId"].replace("Inspection", ""), r["message"].get("text", "")[:110]))
-          rows.sort()
-          sanity = len(run["properties"].get("qodana.sanity.results", []))
-          lines = [head, f"{len(rows)} findings, {sanity} sanity problems", "by rule: " + str(dict(Counter(r[2] for r in rows)))]
-          lines += [f"{f}:{n} {rule}: {msg}" for f, n, rule, msg in rows[:12]]
-          print("::notice title=RESULT::" + esc("\n".join(lines)))
+          d = m.metadata("rift-tessera")
+          print("::notice title=TESTS::" + esc("\n".join([f"Python {platform.python_version()}", f"setuptools licence field: {d.get('License-Expression')!r} (old field: {d.get('License')!r})",
+              "install warnings: " + (pathlib.Path("install.txt").read_text()[-600:].strip() or "none")] + pathlib.Path("tests.txt").read_text().splitlines()[-12:])))
           PY
