@@ -28,7 +28,7 @@ jobs:
           python - <<'PY'
           import importlib.metadata as m, pathlib, platform
           esc = lambda s: s.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
-          d = m.metadata("rift-tessera")
+          d = m.metadata("rifttessera")
           print("::notice title=TESTS::" + esc("\n".join([f"Python {platform.python_version()}", f"setuptools licence field: {d.get('License-Expression')!r} (old field: {d.get('License')!r})",
               "install warnings: " + (pathlib.Path("install.txt").read_text()[-600:].strip() or "none")] + pathlib.Path("tests.txt").read_text().splitlines()[-12:])))
           PY
