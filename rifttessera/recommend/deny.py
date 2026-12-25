@@ -208,10 +208,13 @@ def deny_recommendations(series: Series, ruleset: RuleSet, us: str, pools: Mappi
             evidence = [f"In {main.player}'s pool ({main.tier.value})"
                         + (f"; also {', '.join(f'{o.player} ({o.tier.value})' for o in owners[1:])}" if len(owners) > 1 else ""),
                         f"{them} picked it in {_rate_text(r, min_sample)}" if r else f"No scouting record of {them} picking it (low sample)"]
-            worst, hurt = e.worst, ""
-            if worst and worst[3] > worst[2]:
-                player, g, share, now = worst
-                hurt = f"in Game {g}: {now:.0%} of simulations, up from {share:.0%}"
+            usable = taker is not None or not our_pool
+            later = f"; the forecast shows {them} still has comfort options later"
+            if e.worst and e.worst[3] > e.worst[2]:
+                player, g, share, now = e.worst
+                if e.clear:
+                    later = (f". {player} {'is then' if usable else 'would be'} more likely to run short in Game {g}: "
+                             f"{now:.0%} of simulations, up from {share:.0%}")
                 evidence.append(f"Forecast: {player} starts Game {g} with fewer than {threshold} comfort picks in "
                                 f"{now:.0%} of simulated series, up from {share:.0%} ({runs} runs, seed {seed})")
             evidence.append(f"Comfort picks removed from {them} over Games {n + 1}-{max_games}: {e.comfort_drop:.1f} on average")
@@ -220,20 +223,17 @@ def deny_recommendations(series: Series, ruleset: RuleSet, us: str, pools: Mappi
             if win_points_pick and c in win_points_pick:
                 pts = win_points_pick[c]
                 evidence.append(f"Win estimate for this game if you pick it now: {'+' if pts >= 0 else '−'}{abs(pts):.1f} points")
-            usable = taker is not None or not our_pool
             what = f"{main.player}'s {main.tier.value} pick" + (f" ({r.count}/{r.total} games)" if r else "")
             if usable:
                 headline = f"Pick {c} yourself: it is {what}" + (f", and {taker.player} can play it ({taker.tier.value})" if taker else "")
             else:
                 headline = f"{c} is {what}, but " + ("it is not in the pools we have for your players still to pick" if unknown
                                                       else "none of your players still to pick can play it")
-            headline += (f". {worst[0]} {'is then' if usable else 'would be'} more likely to run short {hurt}" if worst and e.clear
-                         else f"; the forecast shows {them} still has comfort options later")
-            picks.append(Recommendation("pick", c, e.score, headline, tuple(evidence), r is None or r.low_sample(min_sample),
+            picks.append(Recommendation("pick", c, e.score, headline + later, tuple(evidence), r is None or r.low_sample(min_sample),
                                         {"short_gain": round(e.short_gain, 3), "comfort_drop": round(e.comfort_drop, 3),
                                          "owner": main.player, "tier": main.tier.value,
                                          "pick_rate": None if r is None else {"count": r.count, "total": r.total},
-                                         "worst": worst}, taker.player if taker else None, usable))
+                                         "worst": e.worst}, taker.player if taker else None, usable))
 
     # ---------- bans for this game ----------
     bans: list[Recommendation] = []
