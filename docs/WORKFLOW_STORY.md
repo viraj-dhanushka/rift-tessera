@@ -101,3 +101,17 @@ One entry per delegated task: what was asked, what the agent got wrong, how it w
   - The README promised to "know what the opponent will draft", which the app does not do.
 
 **Result:** the demo can be hosted, and runs from only the files a container would get. It has not been hosted yet.
+
+## 25 Dec 2026: Qodana quality gate (Claude Code)
+
+**Asked:** set up Qodana.
+
+**What went wrong, and the fix**
+
+- JetBrains' documented install step put the libraries where this version of Qodana does not look for them. Qodana skipped its check for undefined names and still passed the code. The libraries now go in the project's `.venv`.
+- To test the gate, a file with seven bugs was added on purpose. Only an unused import was caught: with JetBrains' recommended rules, undefined names and wrong arguments do not fail the check. Now they do, and 6 of the 7 are caught.
+- The seventh, an argument of the wrong type, needs the type checker. It stays off, as in the recommended rules, because nearly all of its 47 findings here were false alarms. The rest pointed to one small gap, now fixed: picks without a known player were counted as one nameless player. No pick in the current match data is affected.
+- On a pull request, Qodana checks only the changed files by default. A renamed function passed, although the app could no longer start. Every file is now checked.
+- Two files with syntax errors passed with 0 findings, because Qodana does not count those. Python now reads every file before the scan.
+
+**Result:** 59 findings cleared, and none would crash the app in normal use. Most were values that Qodana thought might be empty (None), variable names used twice, and unused imports and parameters. All tests pass, and the app's results did not change.

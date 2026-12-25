@@ -45,7 +45,7 @@ def prep_sheet(series: Series, ruleset: RuleSet, us: str, pools: Mapping[str, Se
         "shifts": _shifts(shift, start, last, nothing),
         "watch": _watch(series, ruleset, us, them, start, pools, budget, budget_reason),
         "moves": _moves(deny, pins, budget),
-        "plan": _plan(us, pools, budget, budget_reason, has_plan),
+        "plan": _plan(budget, budget_reason, has_plan),
         "built": {
             "on": built_on, "ruleset": ruleset.name, "win_model": win_model, "data_source": dict(data_source),
             "since": since, "patches": [span["patches"][0], span["patches"][-1]] if span["patches"] else None,
@@ -127,7 +127,7 @@ def _moves(deny: Mapping[str, Any], pins: Sequence[str], budget: Mapping[str, An
     }
 
 
-def _plan(us: str, pools, budget, reason: str, has_plan: bool) -> dict[str, Any]:
+def _plan(budget, reason: str, has_plan: bool) -> dict[str, Any]:
     """Each player's planned pool: a champion per remaining game, and what is behind it."""
     if budget is None:
         return {"has_plan": has_plan, "name": "", "note": "", "players": [], "games": [], "warnings": [reason]}

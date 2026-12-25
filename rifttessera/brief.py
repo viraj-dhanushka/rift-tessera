@@ -14,7 +14,7 @@ from rifttessera.series.rules import builtin_ruleset
 
 
 def main(argv: list[str] | None = None) -> None:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description="Print an opponent brief from generated sample data.")
     ap.add_argument("opponent", choices=TEAM_NAMES)
     ap.add_argument("--us", choices=TEAM_NAMES, default=None)
     ap.add_argument("--seed", type=int, default=7, help="sample data seed")

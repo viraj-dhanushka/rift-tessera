@@ -44,6 +44,11 @@ class Team:
     def player_for(self, role: str) -> Player | None:
         return next((p for p in self.players if p.role == role), None)
 
+    def player_name(self, role: str | None) -> str | None:
+        """The name of the player in this role, or None if the role or its player is not known."""
+        player = self.player_for(role) if role else None
+        return player.name if player else None
+
 
 @dataclass(frozen=True)
 class DraftAction:
@@ -107,7 +112,7 @@ class Series:
 
     @property
     def team_names(self) -> tuple[str, str]:
-        return (self.team_a.name, self.team_b.name)
+        return self.team_a.name, self.team_b.name
 
     def team(self, name: str) -> Team:
         for t in (self.team_a, self.team_b):
@@ -162,4 +167,4 @@ class MatchRecord:
 
     @property
     def team_names(self) -> tuple[str, str]:
-        return (self.team_a.name, self.team_b.name)
+        return self.team_a.name, self.team_b.name

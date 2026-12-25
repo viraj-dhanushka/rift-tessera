@@ -90,8 +90,8 @@ def shift_map(matches: Iterable[MatchRecord], team: str, flt: Filter | None = No
         ))
 
     saved = _saved(tgs, team, rule, min_sample)
-    fallbacks = _fallbacks(fearless, tgs, team)
-    summary = _summary(saved, fallbacks, rule)
+    fallbacks = _fallbacks(tgs, team)
+    summary = _summary(saved, fallbacks)
     return ShiftMap(team, len({tg.match.id for tg in tgs}), excluded, min_sample, tuple(columns),
                     rule, saved, fallbacks, summary)
 
@@ -118,7 +118,7 @@ def _saved(tgs: list[TeamGame], team: str, rule: SavedRule, min_sample: int) -> 
     return tuple(sorted(out, key=lambda s: (-s.late.count, s.champion)))
 
 
-def _fallbacks(fearless: list[MatchRecord], tgs: list[TeamGame], team: str) -> tuple[Fallback, ...]:
+def _fallbacks(tgs: list[TeamGame], team: str) -> tuple[Fallback, ...]:
     by_role: dict[str, Counter] = defaultdict(Counter)
     for tg in tgs:
         for a in tg.game.picks(team):
@@ -150,7 +150,7 @@ def _fallbacks(fearless: list[MatchRecord], tgs: list[TeamGame], team: str) -> t
     return tuple(out)
 
 
-def _summary(saved, fallbacks, rule) -> tuple[str, ...]:
+def _summary(saved, fallbacks) -> tuple[str, ...]:
     lines = []
     for s in saved[:3]:
         role = f" ({s.role})" if s.role else ""

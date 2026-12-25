@@ -56,3 +56,4 @@ Front ends (web, MCP) contain no draft or scouting logic. They call `rifttessera
 
 - Run `pytest` before reporting a task done. Property tests name the requirement they check.
 - Add an entry to `docs/WORKFLOW_STORY.md` for each delegated task: what was asked, what the agent got wrong, how it was fixed. It becomes the bonus prize entry.
+- Qodana checks the Python code on every push to `main`, and one problem fails it. The usual causes: a value that may be None where Qodana cannot see the check, an unused import or parameter, or a lambda or nested function that reuses an outer variable's name.

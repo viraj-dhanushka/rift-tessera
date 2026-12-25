@@ -84,7 +84,7 @@ def side_values(actions: Sequence[DraftAction], blue: Team, red: Team, ctx: Cont
         for a in actions:
             if a.side is not side or a.phase is Phase.BAN:  # no measurable effect of bans was found, so they do not count
                 continue
-            player = a.player or (t.player_for(a.role).name if a.role and t.player_for(a.role) else None)
+            player = a.player or t.player_name(a.role)
             tier = ctx.tiers.get((player, a.champion)) if player else None
             if tier is Tier.COMFORT:
                 out["comfort"][i] += 1
@@ -118,7 +118,7 @@ def _solve(a: list[list[float]], b: list[float]) -> list[float]:
     n = len(b)
     m = [row[:] + [b[i]] for i, row in enumerate(a)]
     for c in range(n):
-        p = max(range(c, n), key=lambda r: abs(m[r][c]))
+        p = max(range(c, n), key=lambda row: abs(m[row][c]))
         m[c], m[p] = m[p], m[c]
         if abs(m[c][c]) < 1e-12:
             raise ValueError("singular system while fitting the win model")
@@ -231,7 +231,7 @@ class WinModel:
             pts = 100 * (p - self.predict_vector(without))
             b, r = values[f.key]
             factors.append(Factor(f.key, f.label, round(b, 3), round(r, 3), round(self.weights[i + 1], 4), round(pts, 2)))
-        factors.sort(key=lambda f: (-abs(f.points), f.key))
+        factors.sort(key=lambda factor: (-abs(factor.points), factor.key))
         return Estimate(round(p, 4), self.version, "estimate", tuple(factors), round(_sigmoid(self.weights[0]), 4))
 
 
@@ -293,7 +293,7 @@ class _History:
         tiers, known = {}, set()
         for g in m.games:
             for a in g.picks():
-                if a.player in known or len(self.picks[a.player]) < self.rule.min_player_games:
+                if not a.player or a.player in known or len(self.picks[a.player]) < self.rule.min_player_games:
                     continue
                 known.add(a.player)
                 for c, t in derive_tiers(self.picks[a.player], self.rule.pool).items():
@@ -311,7 +311,8 @@ class _History:
         for g in m.games:
             self.recent.append(g.champions)
             for a in g.picks():
-                self.picks[a.player].append(a.champion)
+                if a.player:  # a pick whose player is not known belongs to nobody's pool
+                    self.picks[a.player].append(a.champion)
             if g.winner:
                 for t in (g.blue, g.red):
                     self.results[t].append(g.winner == t)
@@ -388,7 +389,7 @@ def train(matches: Sequence[MatchRecord], pools: Mapping[str, Sequence[PoolEntry
     With `history`, every feature of a series (pools, form, priority) comes only from matches on
     earlier days. Use it for real matches, whose pools are derived from the same games: without it a
     pick would help to put itself in the pool."""
-    ordered = sorted(matches, key=lambda m: (m.date, m.id))
+    ordered = sorted(matches, key=lambda match: (match.date, match.id))
     if len(ordered) < 5:
         raise ValueError("not enough series to train and hold out")
     cut = max(1, round(len(ordered) * (1 - holdout_share)))
@@ -403,7 +404,7 @@ def train(matches: Sequence[MatchRecord], pools: Mapping[str, Sequence[PoolEntry
         past, by_part = _History(history), ([], [])
         used: tuple[list, list] = ([], [])
         first_held_out = ordered[min(cut, len(ordered) - 1)].date
-        for date, day in groupby(ordered, key=lambda m: m.date):
+        for date, day in groupby(ordered, key=lambda match: match.date):
             today, held = list(day), date >= first_held_out
             for m in today:
                 if past.ready(m):

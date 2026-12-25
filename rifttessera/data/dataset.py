@@ -76,7 +76,8 @@ def derived_pools(matches: tuple[MatchRecord, ...], teams: tuple[Team, ...],
     for m in matches:
         for g in m.games:
             for a in g.picks():
-                picks[a.player].append((a.champion, g.team_on(a.side) == g.winner))
+                if a.player:
+                    picks[a.player].append((a.champion, g.team_on(a.side) == g.winner))
     return {t.name: tuple(e for p in t.players for e in derive_entries(p.name, picks[p.name], rule)) for t in teams}
 
 

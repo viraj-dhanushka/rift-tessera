@@ -86,11 +86,11 @@ def _grid(service: SeriesService, s: Series, g: Game | None, locks: LockSet, us:
         else:
             status = "available"
         notes = [t for t in (describe_lock(locks, us, name), describe_lock(locks, them, name)) if t]
-        if a is not None:
+        if a is not None and g is not None:
             verb = "picked" if a.phase is Phase.PICK else "banned"
             notes.insert(0, f"{name} was {verb} by {g.team_on(a.side)} in this game (Game {g.number})")
         can_place, blocked = False, None
-        if acting is not None:
+        if acting is not None and step is not None:
             if a is not None:
                 blocked = notes[0]
             elif step[0] is Phase.PICK:
@@ -98,16 +98,16 @@ def _grid(service: SeriesService, s: Series, g: Game | None, locks: LockSet, us:
             elif name in locks.locked_for(acting) and name in locks.locked_for(s.opponent_of(acting)):
                 blocked = f"{name} is already unavailable to both teams; banning it has no effect"
             can_place = blocked is None
-        srcs = [x for x in (locks.reason(us, name), locks.reason(them, name)) if x]
+        since = [locks.sources[t, name].game for t in (us, them) if (t, name) in locks.sources]
         out.append({"champion": name, "roles": list(service.champions.roles[name]), "status": status,
-                    "since_game": min((x.game for x in srcs), default=None),
+                    "since_game": min(since, default=None),
                     "side": a.side.value if a is not None else None,
                     "notes": notes, "can_place": can_place, "blocked": blocked})
     return out
 
 
 def _pools(s: Series, g: Game | None, locks: LockSet, pools: Mapping[str, Sequence[PoolEntry]]) -> list[dict[str, Any]]:
-    in_game = {}
+    in_game: dict[str, tuple[Phase, str]] = {}
     if g is not None:
         for a in g.actions:
             in_game[a.champion] = (a.phase, g.team_on(a.side))

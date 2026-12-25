@@ -1,0 +1,34 @@
+# JetBrains Qodana checks the Python code on every push to main and every pull request.
+# The rules and the pass mark are in qodana.yaml.
+name: Qodana
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  checks: write # mark problems on the lines they are in
+  pull-requests: write # post a summary on pull requests
+
+jobs:
+  qodana:
+    name: Qodana
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check for syntax errors
+        run: python3 -m compileall -q . # Qodana does not report these
+
+      - uses: JetBrains/qodana-action@190c8a80ad0bd07a33eab63aa7f0c2f36ce6c623 # v2026.3.4
+        with:
+          pr-mode: false # check every file on pull requests too: a change can break a file it does not touch
+          upload-result: true # keep the full report with the run
+        env:
+          QODANA_TOKEN: ${{ secrets.QODANA_TOKEN }} # optional: also sends the report to Qodana Cloud. Problems in the first scan sent there stop failing the check.

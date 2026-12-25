@@ -35,7 +35,7 @@ PyCharm (backend, tests, debugger), WebStorm (front end), DataSpell (GRID explor
 
 ## Progress (25 Dec 2026)
 
-Built and tested (203 tests, `pytest`):
+Built and tested (204 tests, `pytest`):
 - Help for newcomers (`app/web/src/help.ts`):
   - An introduction on every page that can be hidden, a "New here?" window with the pages and the words used, and dotted words that explain themselves.
   - A 3-step guided example in the Draft Room, written from the series on screen.
@@ -107,6 +107,7 @@ Built and tested (203 tests, `pytest`):
 - F2 Fearless Shift Map: priorities by game number, "saved for later" with the rule shown, fallbacks when a primary is gone.
 - F5 forecast for both teams with risk lists (2,000-run Bo5 in about 1.2 s).
 - `python -m rifttessera.brief "<team>"` prints a text brief from sample data.
+- Qodana quality gate (`qodana.yaml`, `.github/workflows/qodana.yml`): checks the Python code on every push to `main` and every pull request, and one problem fails it. The tests and the TypeScript are not covered.
 
 Not built yet:
 - Features: F8, F9, F13, and style drift in F2 (needs a composition tag file).

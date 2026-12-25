@@ -35,7 +35,7 @@ def remaining_pool(entries: Iterable[PoolEntry], player: str, locked: frozenset[
         if e.player == player and e.champion not in locked:
             out[e.tier].append(e)
     for t in out:
-        out[t].sort(key=lambda e: e.champion)
+        out[t].sort(key=lambda entry: entry.champion)
     return out
 
 
