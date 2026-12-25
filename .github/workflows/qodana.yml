@@ -14,12 +14,22 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: project-venv
-            bootstrap: python -m venv .venv && .venv/bin/pip install --quiet -e .
-            args: ""
-          - name: python-path
+          - name: venv-planted
+            bootstrap: "[ -d .venv ] || python -m venv .venv; .venv/bin/pip install --quiet -e ."
+            plant: "yes"
+          - name: path-planted
             bootstrap: pip install --quiet -e .
             args: -e,QODANA_PYTHON_PATH=/opt/miniconda3/bin/python
+            plant: "yes"
+          - name: venv-pull-request-planted
+            bootstrap: "[ -d .venv ] || python -m venv .venv; .venv/bin/pip install --quiet -e ."
+            plant: "yes"
+            since: "yes"
+          - name: broken-install
+            bootstrap: pip install --quiet -e .
+          - name: broken-install-sanity-off
+            bootstrap: pip install --quiet -e .
+            extra: "disableSanityInspections: true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,19 +38,44 @@ jobs:
       - name: Use this variant's install step
         env:
           BOOTSTRAP: ${{ matrix.bootstrap }}
+          EXTRA: ${{ matrix.extra }}
+          PLANT: ${{ matrix.plant }}
+        id: prep
         run: |
+          git config user.name test && git config user.email test@example.com
           python3 - <<'PY'
           import os, re, pathlib
           p = pathlib.Path("qodana.yaml"); t = p.read_text()
           new = "bootstrap: |\n  { ls -la /data/project; ls /data/project/.venv/bin; } > /data/results/diag.txt 2>&1\n  { " + os.environ["BOOTSTRAP"] + "; } >> /data/results/diag.txt 2>&1\n  { git status --short; which -a python; } >> /data/results/diag.txt 2>&1\n"
           t, n = re.subn(r"(?m)^bootstrap:.*\n(?:[ ]{2}.*\n)*", lambda m: new, t); assert n == 1
-          p.write_text(t); print(t)
+          p.write_text(t + "\n" + os.environ["EXTRA"] + "\n")
           PY
+          cat qodana.yaml && git commit -qam "Use this variant"
+          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          if [ "$PLANT" = yes ]; then
+            cat > rifttessera/planted_problem.py <<'PLANTED'
+          import os
+
+          from fastapi import NoSuchThing
+
+          from rifttessera.series.rules import builtin_ruleset, no_such_rule
+
+
+          def broken() -> int:
+              builtin_ruleset("hard_fearless", "one argument too many")
+              return undefined_name + NoSuchThing
+
+
+          def wrong_type() -> int:
+              return builtin_ruleset(5).no_such_attribute
+          PLANTED
+            git add rifttessera/planted_problem.py && git commit -qm "Plant problems"
+          fi
       - name: Qodana scan
         continue-on-error: true
         uses: JetBrains/qodana-action@190c8a80ad0bd07a33eab63aa7f0c2f36ce6c623 # v2026.3.4
         with:
-          args: ${{ matrix.args }}
+          args: ${{ matrix.since && format('--commit,{0}', steps.prep.outputs.base) || matrix.args }}
           use-annotations: false
           pr-mode: false
           cache-default-branch-only: true
