@@ -1,34 +1,75 @@
-# TEST BRANCH ONLY: the project's own tests on a clean machine, on the oldest and newest Python.
-name: Test suite
+# TEST BRANCH ONLY: are these common code shapes reported? Uses the real qodana.yaml.
+name: Gate test
 on:
   push:
     branches: [qodana-setup]
 permissions:
   contents: read
 jobs:
-  tests:
-    name: Python ${{ matrix.python }}
+  try:
+    name: code-shapes
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.11", "3.13"]
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v6
+      - run: |
+          cat > rifttessera/shapes.py <<'SHAPES'
+          """Small examples, made up for this test."""
+          from __future__ import annotations
+
+          from contextvars import ContextVar
+          from typing import Any, Callable
+
+          _who: ContextVar[tuple[str, Any]] = ContextVar("who")
+
+
+          class Wrapper:
+              def __init__(self, app: Any, make: Callable[[], Any]) -> None:
+                  self.app, self._make = app, make
+
+              def __getattr__(self, name: str) -> Any:
+                  return getattr(_who.get(("", self.app))[1], name)
+
+              async def __call__(self, scope: dict, send: Any) -> None:
+                  if scope["type"] != "http":
+                      return await self.app(scope, send)
+
+                  async def wrapped(message: dict) -> None:
+                      if message["type"] == "start":
+                          message = {**message, "seen": True}
+                      await send(message)
+
+                  token = _who.set(("x", self._make()))
+                  try:
+                      await self.app(scope, wrapped)
+                  finally:
+                      _who.reset(token)
+
+
+          def first_even(numbers: list[int]) -> int | None:
+              for n in numbers:
+                  if n % 2 == 0:
+                      return n
+          SHAPES
+      - id: scan
+        continue-on-error: true
+        uses: JetBrains/qodana-action@190c8a80ad0bd07a33eab63aa7f0c2f36ce6c623 # v2026.3.4
         with:
-          python-version: ${{ matrix.python }}
-      - run: pip install --quiet -e . 2>&1 | tee install.txt
-      - if: always()
+          use-annotations: false
+          pr-mode: false
+          cache-default-branch-only: true
+      - name: Result
+        if: always()
+        env:
+          RESULTS: ${{ runner.temp }}/qodana/results
+          OUTCOME: ${{ steps.scan.outcome }}
         run: |
-          pytest -q 2>&1 | tee tests.txt || true
-          python - <<'PY'
-          import importlib.metadata as m, pathlib, platform
+          python3 - <<'PY'
+          import json, os, pathlib
           esc = lambda s: s.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
-          d = m.metadata("rifttessera")
-          print("::notice title=TESTS::" + esc("\n".join([f"Python {platform.python_version()}", f"setuptools licence field: {d.get('License-Expression')!r} (old field: {d.get('License')!r})",
-              "install warnings: " + (pathlib.Path("install.txt").read_text()[-600:].strip() or "none")] + pathlib.Path("tests.txt").read_text().splitlines()[-12:])))
+          run = json.loads((pathlib.Path(os.environ["RESULTS"]) / "qodana.sarif.json").read_text())["runs"][0]
+          rows = [f"{r['locations'][0]['physicalLocation']['artifactLocation']['uri']}:{r['locations'][0]['physicalLocation']['region']['startLine']} {r['ruleId']}: {r['message']['text'][:120]}" for r in run.get("results", [])]
+          print("::notice title=RESULT::" + esc("\n".join([f"outcome {os.environ['OUTCOME']}, {len(rows)} findings"] + rows)))
           PY
