@@ -1,6 +1,7 @@
 // Rift Tessera Draft Room (F3, F12 UI). Renders the server's draft view; holds no draft rules itself.
 
-import { $, api, type Child, type DataSource, fill, h, linkPages, plural, post, sourceLine, toast } from "./common.js";
+import { $, api, type Child, type DataSource, fill, formatName, h, linkPages, plural, post, RULE_MEANS, ruleName, sourceBanner, sourceLine, toast } from "./common.js";
+import { type GuideStep, initHelp, refreshGuide, setGuide, startGuide, term } from "./help.js";
 
 // ---------- types (mirror rifttessera/series/view.py) ----------
 
@@ -83,7 +84,9 @@ const st = {
   hover: null as string | null,
   busy: false,
   deny: null as DenyView | null,
-  denyFor: "",     // the view state the deny result was computed for
+  denyFor: "",     // the view state the latest request is for
+  denyGot: "",     // the view state the result or error is for
+  denyError: "",
   denyOpen: new Set<string>(),
 };
 let denyTimer = 0;
@@ -146,14 +149,27 @@ function scheduleDeny(v: View): void {
       const d = await api<DenyView>(`/api/series/${encodeURIComponent(v.series.id)}/deny?us=${encodeURIComponent(v.series.us)}`);
       if (seq !== denySeq) return;
       st.deny = d;
+      st.denyGot = key;
+      st.denyError = "";
     } catch (e) {
       if (seq !== denySeq) return;
       st.deny = null;
-      fill($("deny"), h("p", { class: "muted" }, `Deny recommendations not available: ${(e as Error).message}`));
+      st.denyGot = key;
+      st.denyError = `Suggestions are not available: ${(e as Error).message}`;
+      fill($("deny"), h("p", { class: "muted" }, st.denyError));
+      refreshGuide();
       return;
     }
     renderDeny();
   }, 350);
+}
+
+/** The cards in the order shown: pinned first, dismissed left out. */
+function shownRecs(recs: DenyRec[]): DenyRec[] {
+  const hidden = dismissed();
+  const pins = pinned();
+  const id = (r: DenyRec) => `${r.kind}:${r.champion}`;
+  return recs.filter(r => !hidden.has(id(r))).sort((a, b) => Number(pins.has(id(b))) - Number(pins.has(id(a))));
 }
 
 function renderDeny(loading = false): void {
@@ -162,15 +178,15 @@ function renderDeny(loading = false): void {
   const v = st.view;
   if (!v) return;
   const head = h("div", { class: "deny-head" },
-    h("h2", {}, "Fearless deny"),
-    d ? h("span", { class: "muted small" }, h("span", { class: "est" }, d.label),
-      ` Game ${d.game} · forecast ${d.runs} runs, seed ${d.seed} · scouting ${d.scouting_games} games of ${d.them}`) : null,
+    h("h2", {}, "What to pick or ban next"),
+    d ? h("span", { class: "muted small", title: `Simulation seed ${d.seed}` }, h("span", { class: "est" }, d.label),
+      ` For Game ${d.game}. Based on ${plural(d.scouting_games, "past game")} of ${d.them} and ${d.runs} `, term("simulation", "simulated series")) : null,
     loading ? h("span", { class: "muted small" }, "updating…") : null,
     h("a", { class: "linkish small", href: `/prep?series=${encodeURIComponent(st.seriesId)}`, title: "Pinned moves go on the prep sheet" }, "Prep sheet"));
   if (!d) { fill(el, head, h("p", { class: "muted" }, "Working out what to deny…")); return; }
-  const hidden = dismissed();
   const pins = pinned();
-  const turn = d.our_turn ? `It is your ${d.our_turn.phase} now.` : `Not your turn: shown for planning.`;
+  const turn = d.our_turn ? `It is your turn to ${d.our_turn.phase}.${d.our_turn.phase === "ban" && d.picks.length ? " Start with the bans; the picks are for your next pick turn." : ""}`
+    : d.picks.length || d.bans.length ? "It is not your turn. Use this to plan ahead." : "";
   const card = (r: DenyRec) => {
     const id = `${r.kind}:${r.champion}`;
     const open = st.denyOpen.has(id);
@@ -186,21 +202,22 @@ function renderDeny(loading = false): void {
         onclick: () => { if (open) st.denyOpen.delete(id); else st.denyOpen.add(id); renderDeny(); } }, open ? "Hide evidence" : "Evidence"),
       open ? h("ul", { class: "evidence" }, ...r.evidence.map(e => h("li", {}, e))) : null);
   };
-  const column = (title: string, sub: string, recs: DenyRec[], empty: string) => {
-    const shown = recs.filter(r => !hidden.has(`${r.kind}:${r.champion}`));
-    const sorted = [...shown].sort((a, b) => Number(pins.has(`${b.kind}:${b.champion}`)) - Number(pins.has(`${a.kind}:${a.champion}`)));
-    const nHidden = recs.length - shown.length;
-    return h("div", { class: "deny-col" }, h("h3", {}, title), h("p", { class: "muted small" }, sub),
+  const column = (title: Child[], sub: Child[], recs: DenyRec[], empty: string) => {
+    const sorted = shownRecs(recs);
+    const nHidden = recs.length - sorted.length;
+    return h("div", { class: "deny-col" }, h("h3", {}, ...title), h("p", { class: "muted small" }, ...sub),
       sorted.length ? h("ol", { class: "deny-list" }, ...sorted.map(card)) : h("p", { class: "muted small" }, empty),
       nHidden ? h("button", { class: "linkish small", type: "button", onclick: () => {
         localStorage.removeItem(`rt-deny-hidden:${st.seriesId}`); renderDeny(); } }, `Show ${nHidden} dismissed`) : null);
   };
+  setTimeout(refreshGuide);
   fill(el, head,
-    h("p", { class: "small" }, turn, " A pick takes a champion from ", d.them, " for the rest of the series under hard Fearless; a ban lasts one game."),
+    h("p", { class: "small" }, turn, ...(d.fearless_mode === "hard_fearless"
+      ? [" If you pick a champion, ", d.them, " can't use it for the rest of the series. A ban lasts for this game only."] : [])),
     ...d.notes.map(n => h("p", { class: "note small" }, n)),
     h("div", { class: "deny-cols" },
-      column("Deny picks", "Ranked by how much more often an opponent player runs short of comfort picks later.", d.picks, "No deny picks."),
-      column("Bans this game", "Ranked by how often they pick it in this game number (or overall when that is thin).", d.bans, "No ban candidates.")));
+      column([term("deny", "Deny"), " picks"], ["Take these yourself to leave an opponent short of ", term("comfort", "comfort picks"), " later. Biggest effect first."], d.picks, "No deny picks."),
+      column([term("ban", "Bans"), " for this game"], ["What they pick most at this point in a series, or in any game when there is little data."], d.bans, "No ban candidates.")));
 }
 
 function findChampion(name: string): void {
@@ -291,13 +308,14 @@ function render(): void {
   renderGrid();
   renderPools(v);
   renderFoot(v);
+  refreshGuide();
 }
 
 function renderTop(v: View): void {
   const sel = $<HTMLSelectElement>("series-select");
   void api<SeriesItem[]>("/api/series").then(items => {
     fill(sel, ...items.map(s => h("option", { value: s.id, selected: s.id === v.series.id },
-      `${s.mode === "plan" ? `PLAN · ${s.name || s.id}` : s.id} · ${s.teams.join(" vs ")} · ${s.format.toUpperCase()}`)));
+      `${s.mode === "plan" ? `PLAN · ${s.name || s.id}` : s.id} · ${s.teams.join(" vs ")} · ${formatName(s.format)}`)));
   });
   const badge = $("mode-badge");
   badge.className = `badge ${v.series.mode}`;
@@ -305,8 +323,8 @@ function renderTop(v: View): void {
   badge.title = v.series.mode === "plan" ? "A what-if branch. Changes here never touch the live series." : "The real series record.";
   const us = $<HTMLSelectElement>("us-select");
   fill(us, ...v.series.teams.map(t => h("option", { value: t, selected: t === v.series.us }, t)));
-  $("source-banner").textContent = sourceLine(v.data_source) +
-    (v.series.label ? ` ${v.series.label}.` : "");
+  $("source-banner").textContent = sourceBanner(v.data_source) + (v.series.label && v.data_source.seed === null ? ` ${v.series.label}.` : "");
+  $("source-banner").title = `${sourceLine(v.data_source)}${v.series.label ? ` ${v.series.label}.` : ""}`;
 }
 
 function renderStrip(v: View): void {
@@ -316,8 +334,8 @@ function renderStrip(v: View): void {
     h("span", { class: "team" }, a, tagFor(a)),
     h("span", { class: "score", "aria-label": `Score ${v.series.wins[a]} to ${v.series.wins[b]}` }, `${v.series.wins[a]} – ${v.series.wins[b]}`),
     h("span", { class: "team" }, b, tagFor(b)),
-    h("span", { class: "meta" }, `${v.series.format.toUpperCase()} · `,
-      h("button", { class: "rules-link", type: "button", onclick: () => showRules(v.ruleset) }, v.ruleset.name),
+    h("span", { class: "meta" }, `${formatName(v.series.format)} · `,
+      h("button", { class: "rules-link", type: "button", title: "What this rule means", onclick: () => showRules(v.ruleset) }, ruleName(v.ruleset.name)),
       v.series.decided ? ` · ${v.series.decided} won the series` : ""),
   );
 
@@ -387,6 +405,8 @@ function previewChampion(v: View): string | null {
   return t && v.win.candidates[t.champion] ? t.champion : null;
 }
 
+const FACTORS: Record<string, string> = { form: "recent results", rating: "team strength", score: "games already won" };
+
 function renderWinbar(): void {
   const v = st.view;
   if (!v) return;
@@ -405,6 +425,7 @@ function renderWinbar(): void {
   const top = w.factors.filter(f => f.favours).slice(0, 4);
   el.className = `winbar on${cand ? " previewing" : ""}`;
   fill(el,
+    h("div", { class: "wb-title" }, "Estimated chance of winning this game"),
     h("div", { class: "wb-row" },
       h("span", { class: "wb-team blue" }, h("span", { class: "wb-name" }, w.blue_team), h("span", { class: "wb-pct" }, pctText(shown))),
       h("div", { class: "wb-track", role: "img", "aria-label": `Estimated blue-side win chance ${pctText(shown)}${cand ? ` if ${champ} is placed` : ""}` },
@@ -416,15 +437,15 @@ function renderWinbar(): void {
       h("span", { class: "est" }, w.label),
       cand && cs
         ? h("span", { class: "wb-preview" }, `If ${cs.team} ${cs.phase}s ${champ}${cand.role ? ` as ${cand.role}` : ""}: `,
-            h("strong", { class: cand.points_for_acting >= 0 ? "up" : "down" }, `${pts(cand.points_for_acting)} pts for ${cs.team}`),
+            h("strong", { class: cand.points_for_acting >= 0 ? "up" : "down" }, `${pts(cand.points_for_acting)} percentage points for ${cs.team}`),
             cs.phase === "pick" && st.role && cand.role !== st.role ? h("span", { class: "muted" }, ` (estimate assumes ${cand.role}, not ${st.role})`) : null)
         : h("span", { class: "wb-why" }, "Why: ",
             ...(top.length ? top.map((f, i) => h("span", { class: `wb-f ${f.favours}`, title: `${f.label}: blue ${f.blue}, red ${f.red}` },
-                `${i ? " · " : ""}${f.label} ${pts(f.points)} for ${f.favours === "blue" ? w.blue_team : w.red_team}`)) : ["even so far"])),
+                `${i ? " · " : ""}${FACTORS[f.key] ?? f.label} ${pts(f.points)} percentage points for ${f.favours === "blue" ? w.blue_team : w.red_team}`)) : ["even so far"])),
       w.uses_draft ? null : h("span", { class: "muted", title: "Adding picks and bans did not measurably improve predictions on real matches. See the model card." },
         "Team strength only: picks don't move this"),
       w.winner ? h("span", { class: "wb-result" }, `Result: ${w.winner} won`) : null,
-      h("button", { class: "rules-link", type: "button", onclick: () => void showModelCard() }, `model ${w.version}`)));
+      h("button", { class: "rules-link", type: "button", title: `Model ${w.version}`, onclick: () => void showModelCard() }, "How accurate is this?")));
 }
 
 function renderTeam(el: HTMLElement, v: View, side: Side): void {
@@ -453,10 +474,13 @@ function renderTeam(el: HTMLElement, v: View, side: Side): void {
     h("div", { class: "tp-head" },
       h("span", {}, h("span", { class: "tp-name" }, team), team === v.series.us ? h("span", { class: "tp-us" }, "US") : null),
       h("span", { class: "tp-side" }, `${side} side`)),
-    h("div", { class: "tp-label" }, "Bans"), h("div", { class: "bans" }, ...banEls),
-    h("div", { class: "tp-label" }, "Picks"), h("div", { class: "picks" }, ...pickEls),
-    h("div", { class: "tp-locks" }, `${plural(v.locked_count[team] ?? 0, "champion")} locked for ${team} by earlier games.`));
+    h("div", { class: "tp-label" }, term("ban", "Bans")), h("div", { class: "bans" }, ...banEls),
+    h("div", { class: "tp-label" }, term("pick", "Picks")), h("div", { class: "picks" }, ...pickEls),
+    h("div", { class: "tp-locks" }, `${plural(v.locked_count[team] ?? 0, "champion")} can't be used by ${team}: picked in earlier games.`));
 }
+
+/** What finishing a game changes for the next one; nothing when there is no next one. */
+const carries = (v: View, game: number) => (v.series.decided || game >= v.series.max_games || !RULE_MEANS[v.ruleset.fearless_mode] ? "" : `${RULE_MEANS[v.ruleset.fearless_mode]} `);
 
 function renderStep(v: View): void {
   const el = $("step-banner");
@@ -478,13 +502,13 @@ function renderStep(v: View): void {
     sub = "Start Game 1 to begin the draft.";
   } else if (g.locked) {
     main = `Game ${g.number} is locked${g.winner ? `: ${g.winner} won` : ""}`;
-    sub = `Its picks now lock champions in later games under ${v.ruleset.name}. Reopening needs a reason, which goes in the log.`;
+    sub = `${carries(v, g.number)}Reopening needs a reason, which goes in the log.`;
   } else if (!cs) {
     main = `Game ${g.number} draft complete`;
-    sub = "Lock the game (and record the winner) to apply its Fearless locks to the next game.";
+    sub = `Lock the game and record the winner. ${carries(v, g.number)}`;
   } else {
     const n = v.steps.filter(s => s.side === cs.side && s.phase === cs.phase).length;
-    main = `${cs.team} ${cs.phase} ${cs.slot} of ${n}`;
+    main = `${cs.team} to ${cs.phase}: ${cs.phase} ${cs.slot} of ${n}`;
     sub = `Game ${g.number} · ${cs.block} · ${cs.side} side · step ${cs.index + 1} of ${v.steps.length}`;
   }
   fill(el, h("div", {}, h("div", { class: "sb-main" }, main), h("div", { class: "sb-sub" }, sub)), h("div", { class: "sb-actions" }, ...buttons));
@@ -571,7 +595,7 @@ function renderDetail(): void {
       const r = cs.phase === "pick" ? autoRole(v, t) : null;
       parts.push(` · Enter: ${cs.team} ${cs.phase}s ${t.champion}${r ? ` as ${r}` : ""}`);
       const cand = v.win.available === true ? v.win.candidates[t.champion] : undefined;
-      if (cand) parts.push(" · estimate ", h("strong", { class: cand.points_for_acting >= 0 ? "up" : "down" }, `${pts(cand.points_for_acting)} pts`), ` for ${cs.team}`);
+      if (cand) parts.push(" · win chance ", h("strong", { class: cand.points_for_acting >= 0 ? "up" : "down" }, `${pts(cand.points_for_acting)} points`), ` for ${cs.team}`);
     } else if (t.blocked) {
       parts.push(" · ", h("span", { class: "blocked-msg" }, t.blocked));
     }
@@ -587,13 +611,13 @@ function renderPools(v: View): void {
     const head = h("h3", {}, h("span", {}, team.team, team.team === v.series.us ? " (us)" : ""),
       h("span", { class: "muted" }, team.has_pool ? `pool source: ${team.sources.join(", ")}` : "no pool"));
     if (!team.has_pool) {
-      return h("div", { class: "pool-team" }, head, h("p", { class: "no-pool" }, "No pool entered for this team, so nothing to show. Pool import is F10."));
+      return h("div", { class: "pool-team" }, head, h("p", { class: "no-pool" }, "No pool entered for this team, so there is nothing to show. Add one on the Pools page."));
     }
     return h("div", { class: "pool-team" }, head, ...team.players.map(p => {
       const comfortLeft = p.left["comfort"] ?? 0;
       return h("div", { class: "pool-row" },
         h("div", { class: "pool-who" }, h("div", { class: "role" }, p.role), h("div", {}, p.player),
-          p.has_pool ? h("div", { class: `left${comfortLeft <= 1 ? " low" : ""}` }, `${comfortLeft} comfort left`) : h("div", { class: "no-pool" }, "no pool")),
+          p.has_pool ? h("div", { class: `left${comfortLeft <= 1 ? " low" : ""}` }, plural(comfortLeft, "comfort pick") + " left") : h("div", { class: "no-pool" }, "no pool")),
         h("div", { class: "pool-tiers" }, ...Object.entries(p.tiers).filter(([, cs]) => cs.length).map(([tier, cs]) =>
           h("div", { class: "tier" }, h("span", { class: "tier-name" }, tier),
             ...cs.map(c => h("span", { class: `pc ${tier} s-${c.state}`, title: c.why ?? "available" }, c.champion))))));
@@ -602,12 +626,12 @@ function renderPools(v: View): void {
 }
 
 function renderFoot(v: View): void {
-  fill($("foot-rules"), `Rule set ${v.ruleset.name} (source: ${v.ruleset.source}; effective date: ${v.ruleset.effective_date}). Champion list v${v.champions.version}, patch ${v.champions.patch}, ${v.champions.count} champions.`);
+  fill($("foot-rules"), `Rules: ${ruleName(v.ruleset.name)} (source: ${v.ruleset.source}; effective date: ${v.ruleset.effective_date}). Champion list v${v.champions.version}, patch ${v.champions.patch}, ${v.champions.count} champions.`);
   fill($("legend"),
     h("span", {}, h("i", { class: "l-avail" }), "Open"),
-    h("span", {}, h("i", { class: "l-us" }), "Locked for us (soft Fearless)"),
-    h("span", {}, h("i", { class: "l-them" }), "Locked for them"),
-    h("span", {}, h("i", { class: "l-both" }), "Gone for both (hard Fearless) · G = game that locked it"),
+    h("span", {}, h("i", { class: "l-us" }), "Used up by us (Soft Fearless)"),
+    h("span", {}, h("i", { class: "l-them" }), "Used up by them"),
+    h("span", {}, h("i", { class: "l-both" }), "Gone for both teams (Hard Fearless). G1 = picked in Game 1"),
     h("span", {}, h("i", { class: "l-pool" }), "In a player's pool"));
 }
 
@@ -655,7 +679,7 @@ function lockDialog(v: View): void {
   const sel = h("select", { name: "winner" }, h("option", { value: "" }, "Not recorded"),
     ...v.series.teams.map(t => h("option", { value: t }, t)));
   openDialog(`Lock Game ${g.number}`, [
-    h("p", { class: "muted" }, `Locking applies this game's picks as ${v.ruleset.name} locks for later games.`),
+    h("p", { class: "muted" }, `This marks the game as finished. ${carries(v, g.number)}`),
     field("Winner", sel),
   ], async fd => {
     setView(await post<View>(`/api/series/${v.series.id}/lock`, { game: g.number, winner: fd.get("winner") || null }));
@@ -785,7 +809,7 @@ async function showModelCard(): Promise<void> {
 
 function showRules(rs: RuleSetView): void {
   const dlg = $<HTMLDialogElement>("dlg");
-  fill(dlg, h("h2", {}, `Rule set: ${rs.name}`), rulesCard(rs),
+  fill(dlg, h("h2", {}, ruleName(rs.name)), RULE_MEANS[rs.fearless_mode] ? h("p", {}, RULE_MEANS[rs.fearless_mode]) : null, rulesCard(rs),
     h("p", { class: "muted small" }, "Rule sets are data files. A missing value shows as “not set” and is never filled with a default."),
     h("div", { class: "actions" }, h("button", { class: "btn primary", type: "button", onclick: () => dlg.close() }, "Close")));
   dlg.showModal();
@@ -798,7 +822,7 @@ async function newSeriesDialog(): Promise<void> {
   const dl = h("datalist", { id: listId }, ...teamOpts(""));
   const a = h("input", { type: "text", name: "team_a", list: listId, required: true, value: meta.teams[0]?.name ?? "", maxlength: 40 });
   const b = h("input", { type: "text", name: "team_b", list: listId, required: true, value: meta.teams[1]?.name ?? "", maxlength: 40 });
-  const rsSel = h("select", { name: "ruleset" }, ...meta.rulesets.map(r => h("option", { value: r.name, selected: r.name === "hard_fearless" }, r.name)));
+  const rsSel = h("select", { name: "ruleset" }, ...meta.rulesets.map(r => h("option", { value: r.name, selected: r.name === "hard_fearless" }, ruleName(r.name))));
   const card = h("div", {});
   const showCard = () => fill(card, rulesCard(meta.rulesets.find(r => r.name === rsSel.value) ?? meta.rulesets[0]));
   rsSel.addEventListener("change", showCard);
@@ -809,7 +833,7 @@ async function newSeriesDialog(): Promise<void> {
     h("div", { class: "row" }, field("Team A (us)", a), field("Team B", b)),
     h("p", { class: "muted small" }, "Pick a listed team to get its player pools, or type a new name (no pool until F10 import)."),
     h("div", { class: "row" },
-      field("Format", h("select", { name: "format" }, ...meta.formats.map(f => h("option", { value: f, selected: f === "bo5" }, f.toUpperCase())))),
+      field("Format", h("select", { name: "format" }, ...meta.formats.map(f => h("option", { value: f, selected: f === "bo5" }, formatName(f))))),
       field("Rule set", rsSel)),
     card,
     h("div", { class: "row" },
@@ -880,7 +904,7 @@ function wireKeys(): void {
   document.addEventListener("keydown", ev => {
     const target = ev.target as HTMLElement;
     const typing = target.tagName === "TEXTAREA" || (target.tagName === "INPUT" && target.id !== "search") || target.tagName === "SELECT";
-    if ($<HTMLDialogElement>("dlg").open || typing) return;
+    if (document.querySelector("dialog[open]") || typing) return;
     const mod = ev.metaKey || ev.ctrlKey;
     if (ev.key === "/" && target.id !== "search") { ev.preventDefault(); search.focus(); search.select(); return; }
     if (mod && ev.key.toLowerCase() === "z" && !(target.id === "search" && search.value)) {
@@ -909,5 +933,60 @@ function wire(): void {
   wireKeys();
 }
 
+/** The guided example, written from the series on screen. */
+function guide(): GuideStep[] {
+  const v = st.view;
+  if (!v) return [];
+  const mode = v.ruleset.fearless_mode;
+  const gone = v.grid.filter(t => t.status.startsWith("locked")).length;
+  const { us, them } = v.series;
+  /** "GO Bot and GO Support have only 1 comfort pick left." */
+  const fewest = (team: string): Child[] => {
+    const players = (v.pools.find(p => p.team === team)?.players ?? []).filter(p => p.has_pool);
+    if (!players.length) return [`No champions are entered for ${team} yet; add them on the Pools page. `];
+    const left = (p: PoolPlayer) => p.left["comfort"] ?? 0;
+    const least = Math.min(...players.map(left));
+    const names = players.filter(p => left(p) === least).map(p => p.player);
+    const who = names.length === players.length ? "every player has" : names.length > 2 ? `${names.length} players have` : `${names.join(" and ")} ${names.length > 1 ? "have" : "has"}`;
+    return [`${team}: `, h("strong", {}, `${who} ${plural(least, "comfort pick")} left`), names.length === players.length ? ". " : ", the fewest on the team. "];
+  };
+  const ready = st.denyGot === denyKey(v);
+  const d = ready ? st.deny : null;
+  const pick = d && shownRecs(d.picks)[0];
+  const ban = d && shownRecs(d.bans)[0];
+  // Sample players are named by team and role, and "Bot" is easily read as a computer player.
+  const bot = v.data_source.seed === null ? undefined : v.pools[0]?.players.find(p => p.role === "bot");
+  const finished = v.game?.locked ? (v.series.decided ? `${v.series.decided} has won the series, so running out no longer matters.`
+    : `You are looking at Game ${v.game.number}, which is finished. Choose the newest game at the top of the page to see who is running out now.`) : null;
+  return [
+    { target: "grid", title: "1. What is gone?", text: [
+      "Each box is a champion. ",
+      ...(mode === "standard" ? ["This series uses standard rules, so nothing carries over from one game to the next."]
+        : gone ? [h("strong", {}, `${plural(gone, "champion")} can't be ${mode === "hard_fearless" ? "picked" : "picked by both teams"} in Game ${v.viewing}`),
+          mode === "hard_fearless" ? ", because they were picked in earlier games. They are crossed out, and “Gone · G1” means picked in Game 1."
+            : ", because one of the teams picked them in earlier games. The box says which team."]
+        : ["No earlier game has finished yet, so nothing is gone. Each finished game takes more champions away."])] },
+    { target: "pools-wrap", title: "2. Who is running out?", text: [
+      "Each row is a player, with the champions they can play. ", term("comfort", "Comfort picks"), " are the ones they know best. ",
+      ...(finished ? [finished] : [...fewest(us), ...fewest(them), "A player who runs out has to play something they know less well."]),
+      bot ? ` (${bot.player} is the ${v.pools[0].team} player in the bot role, not a computer.)` : null] },
+    { target: "deny", title: "3. What should we do?", text: pick || ban
+      ? [...(pick ? ["To pick: ", h("strong", {}, pick.champion), `. If you take it yourself, ${them} can't use it again in this series. `] : []),
+        ...(ban ? ["To ban: ", h("strong", {}, ban.champion), ". That stops both teams using it in this game only. "] : []),
+        "These are the app's first suggestions. Each card says why, and they are ", term("estimate", "estimates"), ", not promises."]
+      : [d ? `There is nothing to suggest here right now. ${d.notes.join(" ")}` : ready ? st.denyError : "Working out the suggestions…"] },
+  ];
+}
+
+initHelp("draft");
+setGuide(guide);
 wire();
-load().then(() => $("search").focus()).catch(e => toast(`Could not load the draft: ${(e as Error).message}`));
+load().then(() => {
+  const url = new URL(location.href);
+  if (url.searchParams.has("guide")) {
+    url.searchParams.delete("guide"); // a reload should not start it again
+    history.replaceState(null, "", url);
+    startGuide();
+  }
+  else $("search").focus({ preventScroll: true });
+}).catch(e => toast(`Could not load the draft: ${(e as Error).message}`));

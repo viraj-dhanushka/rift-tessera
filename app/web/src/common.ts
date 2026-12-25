@@ -24,6 +24,17 @@ export function fill(el: HTMLElement, ...kids: Child[]): void {
 /** Where the match data comes from; `seed` is set only for generated data. */
 export interface DataSource { label: string; seed: number | null; text: string; }
 export const sourceLine = (d: DataSource) => `${d.text} Source: ${d.label}${d.seed === null ? "" : `, seed ${d.seed}`}.`;
+/** The same, in everyday words for the banner. The rest goes in its tooltip and on the prep sheet. */
+export const sourceBanner = (d: DataSource) => (d.seed === null ? sourceLine(d) : `${d.text} The teams, players and results are made up.`);
+const RULES: Record<string, string> = { hard_fearless: "Hard Fearless", soft_fearless: "Soft Fearless", standard: "Standard rules" };
+export const ruleName = (name: string) => RULES[name] ?? name.replaceAll("_", " ");
+/** What the rule means for the next games. Empty for a custom rule this does not know. */
+export const RULE_MEANS: Record<string, string> = {
+  hard_fearless: "A champion picked in one game can't be picked again in this series, by either team.",
+  soft_fearless: "A team can't pick a champion again if it already used it in this series. The other team still can.",
+  standard: "Every champion is available again in each new game.",
+};
+export const formatName = (f: string) => f.replace(/^bo(\d)$/i, "Best of $1");
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {

@@ -1,5 +1,6 @@
 // Series Budget (F7): compare two champion plans for a Fearless series. All planning happens on the server.
-import { $, api, fill, h, linkPages, plural, post, sourceLine, toast } from "./common.js";
+import { $, api, fill, formatName, h, linkPages, plural, post, sourceBanner, sourceLine, toast } from "./common.js";
+import { initHelp, term } from "./help.js";
 const params = new URLSearchParams(location.search);
 const st = {
     root: params.get("series") ?? "demo",
@@ -34,7 +35,7 @@ async function refresh() {
         st.sides[0] = ids.length > 1 ? ids[ids.length - 2] : st.root;
     if (!valid(st.sides[1]) || st.sides[1] === st.sides[0])
         st.sides[1] = ids.filter(i => i !== st.sides[0]).pop() ?? null;
-    fill($("root-select"), ...roots.map(r => h("option", { value: r.id, selected: r.id === st.root }, `${r.id} · ${r.teams.join(" vs ")} · ${r.format.toUpperCase()}`)));
+    fill($("root-select"), ...roots.map(r => h("option", { value: r.id, selected: r.id === st.root }, `${r.id} · ${r.teams.join(" vs ")} · ${formatName(r.format)}`)));
     syncUrl();
     await loadPlans();
 }
@@ -79,8 +80,9 @@ function render() {
     const plans = st.sides.map(id => (id ? st.plans.get(id) : undefined));
     const first = plans[0] ?? plans[1];
     if (first) {
-        $("source-banner").textContent = sourceLine(first.data_source);
-        $("foot").textContent = `Forecast: ${first.runs.toLocaleString()} runs, seed ${first.seed}. A player is short when their median comfort count is below ${first.threshold}.`;
+        $("source-banner").textContent = sourceBanner(first.data_source);
+        $("source-banner").title = sourceLine(first.data_source);
+        $("foot").textContent = `Estimates from ${first.runs.toLocaleString()} simulated series (seed ${first.seed}). A player is short with fewer than ${first.threshold} comfort picks left.`;
     }
     fill($("plans"), ...plans.map((p, i) => (p ? planCard(p, i, plans[1 - i]) : emptyCard(first))));
 }
@@ -98,7 +100,7 @@ function planCard(p, side, other) {
             void loadPlans();
         } }, h("option", { value: st.root, selected: p.id === st.root }, "No plan (live series)"), ...branches().map(b => h("option", { value: b.id, selected: b.id === p.id }, b.name || b.id)));
     const games = Array.from({ length: p.last - p.start + 1 }, (_, i) => p.start + i);
-    return h("section", { class: `bp-card ${isPlan ? "plan" : "live"}`, "aria-label": p.name }, h("div", { class: "bp-head" }, h("span", { class: "bp-side" }, side ? "B" : "A"), pick, h("span", { class: "bp-actions" }, isPlan ? h("button", { class: "linkish", type: "button", onclick: () => replan(p) }, "Suggest again") : null, isPlan ? h("button", { class: "linkish", type: "button", onclick: () => editText(p) }, "Name and note") : null, h("a", { class: "linkish", href: `/?series=${encodeURIComponent(p.id)}` }, "Draft Room"), h("a", { class: "linkish", href: `/prep?series=${encodeURIComponent(p.root)}&plan=${isPlan ? encodeURIComponent(p.id) : "none"}` }, "Prep sheet"), isPlan ? h("button", { class: "linkish danger", type: "button", onclick: () => void remove(p) }, "Delete") : null)), p.note ? h("p", { class: "bp-note" }, p.note) : null, ...p.conflicts.map(c => h("p", { class: "note small" }, `Plan no longer works. ${c}`)), ...p.notes.map(n => h("p", { class: "note small" }, n)), summary(p, other), h("div", { class: "bp-scroll" }, h("table", { class: "data bp-table" }, h("thead", {}, h("tr", {}, h("th", {}, "Player"), p.start > 1 ? h("th", {}, "Played") : null, ...games.map(g => h("th", {}, `Game ${g}`)))), h("tbody", {}, ...p.players.map(r => h("tr", {}, h("th", { scope: "row" }, r.player, h("div", { class: "fc-role" }, r.role)), p.start > 1 ? h("td", { class: "bp-past" }, ...r.cells.filter(c => c.state === "played").map(c => h("div", {}, `G${c.game} ${c.champion ?? "—"}`))) : null, ...r.cells.filter(c => c.game >= p.start).map(c => planCell(p, r, c))))))), isPlan ? h("div", { class: "bp-objective small" }, h("p", {}, h("strong", {}, "What the planner suggests: "), p.objective.text), h("ul", {}, ...p.objective.constraints.map(c => h("li", {}, c)))) : h("p", { class: "muted small" }, "The same forecast with nobody following a plan: players pick by weight from what is left."));
+    return h("section", { class: `bp-card ${isPlan ? "plan" : "live"}`, "aria-label": p.name }, h("div", { class: "bp-head" }, h("span", { class: "bp-side" }, side ? "B" : "A"), pick, h("span", { class: "bp-actions" }, isPlan ? h("button", { class: "linkish", type: "button", onclick: () => replan(p) }, "Suggest again") : null, isPlan ? h("button", { class: "linkish", type: "button", onclick: () => editText(p) }, "Name and note") : null, h("a", { class: "linkish", href: `/?series=${encodeURIComponent(p.id)}` }, "Draft Room"), h("a", { class: "linkish", href: `/prep?series=${encodeURIComponent(p.root)}&plan=${isPlan ? encodeURIComponent(p.id) : "none"}` }, "Prep sheet"), isPlan ? h("button", { class: "linkish danger", type: "button", onclick: () => void remove(p) }, "Delete") : null)), p.note ? h("p", { class: "bp-note" }, p.note) : null, ...p.conflicts.map(c => h("p", { class: "note small" }, `Plan no longer works. ${c}`)), ...p.notes.map(n => h("p", { class: "note small" }, n)), summary(p, other), h("p", { class: "muted small bp-key" }, "Each box: ", term("comfort", "comfort picks"), " the player still has when that game starts, then the usual range. Red: ", term("short", "running short"), "."), h("div", { class: "bp-scroll" }, h("table", { class: "data bp-table" }, h("thead", {}, h("tr", {}, h("th", {}, "Player"), p.start > 1 ? h("th", {}, "Played") : null, ...games.map(g => h("th", {}, `Game ${g}`)))), h("tbody", {}, ...p.players.map(r => h("tr", {}, h("th", { scope: "row" }, r.player, h("div", { class: "fc-role" }, r.role)), p.start > 1 ? h("td", { class: "bp-past" }, ...r.cells.filter(c => c.state === "played").map(c => h("div", {}, `G${c.game} ${c.champion ?? "—"}`))) : null, ...r.cells.filter(c => c.game >= p.start).map(c => planCell(p, r, c))))))), isPlan ? h("div", { class: "bp-objective small" }, h("p", {}, h("strong", {}, "What the planner looks for: "), "champions each player is good at that will probably still be available when it is their turn."), h("ul", {}, ...p.objective.constraints.map(c => h("li", {}, c))), h("details", { class: "bp-how" }, h("summary", {}, "Exact formula"), h("p", {}, p.objective.text))) : h("p", { class: "muted small" }, "This is what to expect with no plan: players choose from what is left, usually their best champions first."));
 }
 function summary(p, other) {
     const s = p.summary;
@@ -112,7 +114,7 @@ function summary(p, other) {
 function planCell(p, r, c) {
     const k = c.comfort;
     const heat = k ? (k.median < p.threshold ? "h-short" : k.median === p.threshold ? "h-thin" : "h-ok") : "";
-    const left = k ? h("div", { class: `bp-left ${heat}`, title: `${r.player} at the start of Game ${c.game}: median ${k.median} comfort picks, 10th to 90th percentile ${k.p10} to ${k.p90}. Short in ${pct(k.short_share)} of runs.` }, `${k.median} left`, h("span", { class: "hc-range" }, `${k.p10}–${k.p90}`)) : null;
+    const left = k ? h("div", { class: `bp-left ${heat}`, title: `${r.player} at the start of Game ${c.game}: usually ${k.median} comfort picks left, range ${k.p10} to ${k.p90}. Short in ${pct(k.short_share)} of simulations.` }, `${k.median} left`, h("span", { class: "hc-range" }, `${k.p10}–${k.p90}`)) : null;
     if (c.state === "picked")
         return h("td", { class: "bp-cell" }, h("strong", {}, c.champion), h("div", { class: "muted small" }, "picked"), left);
     if (p.mode !== "plan")
@@ -132,7 +134,7 @@ function planCell(p, r, c) {
     const sel = h("select", { class: `bp-pick t-${(c.tier ?? "none").replace(" ", "-")}`, "aria-label": `${r.player}, Game ${c.game}`,
         onchange: (ev) => void change(() => post(`/api/series/${encodeURIComponent(p.id)}/budget/pick`, { player: r.player, game: c.game, champion: ev.target.value || null })) }, h("option", { value: "", selected: !c.champion }, "No plan"), c.champion && !r.options.some(o => o.champion === c.champion) ? h("option", { value: c.champion, selected: true }, c.champion) : null, group("comfort"), group("playable"), group("emergency"));
     const meta = c.state === "conflict" ? h("div", { class: "note small" }, "gone")
-        : c.champion ? h("div", { class: "muted small" }, `${c.tier} · ${c.open_share === null ? "" : `${pct(c.open_share)} open`}`, c.denies.length ? h("div", { class: "bp-deny", title: `A comfort pick of ${c.denies.join(", ")}` }, `denies ${c.denies.join(", ")}`) : null)
+        : c.champion ? h("div", { class: "muted small" }, `${c.tier} · ${c.open_share === null ? "" : `${pct(c.open_share)} likely to be available`}`, c.denies.length ? h("div", { class: "bp-deny", title: `A comfort pick of ${c.denies.join(", ")}` }, `denies ${c.denies.join(", ")}`) : null)
             : null;
     return h("td", { class: "bp-cell" }, sel, meta, left);
 }
@@ -215,4 +217,5 @@ $("root-select").addEventListener("change", ev => {
     st.sides = [null, null];
     void refresh().catch(e => toast(e.message));
 });
+initHelp("budget");
 refresh().catch(e => toast(`Could not load the plans: ${e.message}`));

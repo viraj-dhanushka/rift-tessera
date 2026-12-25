@@ -237,7 +237,7 @@ def risk_list(result: ForecastResult, team: str) -> list[RiskItem]:
         o = next(o for o in p.games if o.game == p.first_short_game)
         items.append(RiskItem(team, p.player, p.role, o.game, o.comfort_median,
                               f"{p.player} ({p.role}) has {o.comfort_median:g} comfort pick{'' if o.comfort_median == 1 else 's'} left at the start of "
-                              f"Game {o.game} (median of {result.n_sims} runs, seed {result.seed})"))
+                              f"Game {o.game} (median of {result.n_sims:,} simulated series)"))
     return sorted(items, key=lambda r: (r.game, r.comfort_median, r.player))
 
 

@@ -19,6 +19,12 @@ Status: in development. See `docs/PLAN.md` for the plan and `docs/FEATURES.md` f
 
 Every number shows its sample size and source. Predictions are labelled as estimates.
 
+## New to League of Legends?
+
+Before each game, the two teams take turns to block ("ban") and choose ("pick") characters, called champions. Under the Fearless rule, a champion used in one game can't be used again later in the series, so players can run out of the ones they know best. Rift Tessera shows a coach what is gone, who is running out, and what to pick next.
+
+Open the app and press **Show me in 3 steps** for a short guided example. Words with a dotted underline explain themselves, and **New here?** on every page lists them all.
+
 ## Why the name
 
 A tessera is a single tile in a mosaic. In a Fearless series, every game locks in a set of champions, and the picture a coach needs only appears once those tiles are laid side by side: what each player has used, what is left in their pool, and what the opponent can no longer play. Each game's picks and bans are one tile; the series board, forecast and scouting views are the mosaic. "Rift" ties it to League of Legends and Summoner's Rift.
@@ -39,11 +45,11 @@ python3 -m venv .venv && .venv/bin/pip install -e .
 
 Then open http://127.0.0.1:8000. No GRID data, login or API keys are needed; without them everything runs on generated sample data, labelled as such. If you have built the local GRID store ([docs/GRID_DATA.md](docs/GRID_DATA.md)), the app uses it; set `RIFT_DATA=sample` to force sample data.
 
-- **Draft Room** (`/`): opens on a demo Bo5 with Games 1 and 2 locked and Game 3 ready to draft. The win bar shows the model's estimate. On sample data, hover a champion to see how placing it would change the estimate. The model card link shows the model's accuracy and calibration. Under the grid, Fearless deny lists picks that take a champion from the opponent for the rest of the series, and bans for this game, each with its evidence.
+- **Draft Room** (`/`): opens on a demo Bo5 with Games 1 and 2 locked and Game 3 ready to draft. The win bar shows the model's estimate. On sample data, hover a champion to see how placing it would change the estimate. The "How accurate is this?" link shows the model's accuracy and calibration. Under the grid, "What to pick or ban next" lists picks that take a champion from the opponent for the rest of the series, and bans for this game, each with its evidence.
 - **Series Budget** (`/budget`): plans which champion each player uses in each remaining game, and compares two plans side by side. Plans are copies, so the live series never changes.
 - **Scouting** (`/scout`): has three sections.
-  - Opponent Draft DNA answers Q1.
-  - The Fearless Shift Map answers Q2.
+  - The first shows the habits the opponent repeats (Draft DNA).
+  - The second shows how they change in later Fearless games (Shift Map).
   - The pool forecast covers both teams. It can start from the live series' locked games. The Draft Room's "Pool forecast" button opens it that way.
 - **Pools** (`/pools`): imports a CSV or `.xlsx` file, with a screen to match its columns and fix names it does not know. Pools can also be edited by hand, built from match data and exported. Changes last until the app restarts, so export to keep them.
 - **Prep Sheet** (`/prep`): one page per opponent to print or save as a PDF. It puts the scouting, your pinned moves, who runs short and your chosen plan together, with the sample size behind every figure.

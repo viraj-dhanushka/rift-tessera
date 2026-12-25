@@ -65,7 +65,7 @@
         <div id="role-filter" class="chips" role="group" aria-label="Filter by role"></div>
         <label class="toggle">
           <input id="only-open" type="checkbox">
-          <span>Only placeable</span>
+          <span>Hide unavailable</span>
         </label>
       </div>
       <div id="role-pick" class="role-pick" role="group" aria-label="Role for this pick"></div>
@@ -79,10 +79,10 @@
     <aside id="panel-red" class="team-panel red" aria-label="Red side"></aside>
   </main>
 
-  <section class="pools-wrap" aria-label="Remaining pools">
+  <section id="pools-wrap" class="pools-wrap" aria-label="Remaining pools">
     <header class="section-head">
-      <h2>Remaining pools</h2>
-      <p class="muted">What each player has left under the series locks, by tier. Struck-through champions are gone; hover for why.</p>
+      <h2>Who can still play what</h2>
+      <p class="muted">Each player's <button type="button" class="term" data-term="pool">champion pool</button>, best champions first. Crossed-out ones are gone.</p>
     </header>
     <div id="pools" class="pools"></div>
   </section>

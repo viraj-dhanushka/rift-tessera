@@ -40,7 +40,7 @@ class Objective:
     def text(self) -> str:
         w = TIER_WEIGHT
         parts = [f"Highest total over the remaining games of: planning weight (comfort {w[Tier.COMFORT]:g}, playable "
-                 f"{w[Tier.PLAYABLE]:g}, emergency {w[Tier.EMERGENCY]:g}) times the share of runs in which the opponent "
+                 f"{w[Tier.PLAYABLE]:g}, emergency {w[Tier.EMERGENCY]:g}) times the share of simulations in which the opponent "
                  "has not yet picked or banned the champion"]
         if self.deny:
             parts.append(f"plus {self.deny:g} for a pick that is a comfort pick of the opponent, more the earlier it is used")

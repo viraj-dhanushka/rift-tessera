@@ -33,7 +33,11 @@ PyCharm (backend, tests, debugger), WebStorm (front end), DataSpell (GRID explor
 
 ## Progress (25 Dec 2026)
 
-Built and tested (175 tests, `pytest`):
+Built and tested (187 tests, `pytest`):
+- Help for newcomers (`app/web/src/help.ts`):
+  - An introduction on every page that can be hidden, a "New here?" window with the pages and the words used, and dotted words that explain themselves.
+  - A 3-step guided example in the Draft Room, written from the series on screen.
+  - Everyday wording in place of internal names. Seeds and weights stay available in tooltips, settings and the prep sheet footer.
 - F3 core: rule sets as data (`rifttessera/series/rulesets/`), hard/soft/standard locks, `SeriesService` (start game, place in rule-set order, undo/redo, lock, reopen with reason, conflicts, plan-mode branches), champion grid status.
 - F3 Draft Room web UI (`uvicorn app.main:app`):
   - FastAPI JSON API (`app/main.py`) over a library view model (`rifttessera/series/view.py`). The web layer has no draft logic.
@@ -45,7 +49,7 @@ Built and tested (175 tests, `pytest`):
   - The demo series is a generated 1-1 Bo5 between Granite Owls and Ember Tide, with Game 3 open.
   - F4 live win bar:
     - It shows the blue-side estimate with model version and a "why" line naming the top factors and their points.
-    - Hovering a champion, or searching for one, previews the change ("+5.2 pts for Granite Owls"). Tiles show the change for each pick.
+    - Hovering a champion, or searching for one, previews the change ("+5.2 percentage points for Granite Owls"). Tiles show the change for each pick.
     - If no model is trained, the bar is hidden and says why.
 - Scouting dashboards (`/scout`, view model in `rifttessera/scouting/view.py`):
   - Every rate is shown as a count with a percentage, and low-sample rates are marked. A source list is included, and patch, date and minimum-sample filters recompute everything. The view is kept in the URL so it can be shared.

@@ -1,6 +1,7 @@
 // Pools (F10): import, edit and export champion pools. The server reads files and checks every value.
 
-import { $, api, type Child, type DataSource, fill, h, linkPages, plural, post, sourceLine, toast } from "./common.js";
+import { $, api, type Child, type DataSource, fill, h, linkPages, plural, post, sourceBanner, sourceLine, toast } from "./common.js";
+import { initHelp } from "./help.js";
 
 type Tier = "comfort" | "playable" | "emergency";
 type Field = "player" | "role" | "champion" | "tier" | "note" | "games" | "win_rate";
@@ -56,7 +57,8 @@ async function load(team?: string): Promise<void> {
   const series = params.get("series");
   if (series) q.set("series", series);
   history.replaceState(null, "", `/pools?${q}`);
-  fill($("source-banner"), sourceLine(p.data_source));
+  fill($("source-banner"), sourceBanner(p.data_source));
+  $("source-banner").title = sourceLine(p.data_source);
   fill($("pl-champions"), ...p.champions.map(c => h("option", { value: c })));
   render();
 }
@@ -398,6 +400,7 @@ document.addEventListener("drop", ev => {
   if (f) { ev.preventDefault(); void open(f); }
 });
 
+initHelp("pools");
 async function start(): Promise<void> {
   let team = params.get("team") ?? undefined;
   const series = params.get("series");

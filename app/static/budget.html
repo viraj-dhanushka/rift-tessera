@@ -34,19 +34,18 @@
   <main class="scout">
     <section class="q-block" aria-labelledby="f7-title">
       <header class="q-head">
-        <span class="q-tag alt">F7</span>
         <div>
           <h1 id="f7-title" class="bp-title">Who plays what, and what is left for the last game?</h1>
-          <p class="muted">Each plan is a copy of the series. Changing it never touches the live record. Compare two side by side.</p>
+          <p class="muted">Each <button type="button" class="term" data-term="plan">plan</button> is a copy of the series, so changing it never affects the real one. Compare two side by side.</p>
         </div>
       </header>
       <div id="plans" class="bp-plans" aria-live="polite"></div>
       <details class="bp-how">
         <summary>How the numbers work</summary>
-        <p><strong>Open %</strong> is the share of simulated runs in which the planned champion was still open when the player picked. When it was gone, the player picks from the rest of their pool.</p>
-        <p><strong>Comfort left</strong> is the median number of comfort picks a player still has when that game starts, with the 10th to 90th percentile. Red means below the threshold.</p>
-        <p><strong>Plan strength</strong> adds up the planning weight of each planned pick (shown under the plan) times its open %. It compares plans. It is not a win chance.</p>
-        <p>The forecast is seeded, assumes the series goes the full distance and does not predict actual picks.</p>
+        <p><strong>Likely to be available</strong> is the share of simulated series in which the planned champion was still open when the player picked. When it was gone, the player picks from the rest of their pool.</p>
+        <p><strong>Left</strong> is the median number of comfort picks a player still has when that game starts, with the 10th to 90th percentile. Red means below the threshold.</p>
+        <p><strong>Plan strength</strong> adds up the planning weight of each planned pick (see "Exact formula" under the plan) times its chance of being available. It compares plans. It is not a win chance.</p>
+        <p>The same settings always give the same forecast. It assumes the series goes the full distance and does not predict actual picks.</p>
       </details>
     </section>
   </main>

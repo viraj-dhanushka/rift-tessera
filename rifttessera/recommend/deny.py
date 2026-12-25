@@ -16,6 +16,7 @@ and says "low sample" when its scouting evidence is thin. Nothing unavailable is
 """
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Mapping, Sequence
 
@@ -92,6 +93,10 @@ def deny_recommendations(series: Series, ruleset: RuleSet, us: str, pools: Mappi
     if n > max_games:
         return DenyResult(n, us, them, ruleset.name, mode, (), (), ("The series has no games left.",), seed, runs)
 
+    wins = Counter(g.winner for g in series.games if g.locked and g.winner)
+    if (won := next((t for t, w in wins.items() if w > max_games // 2), None)) is not None:
+        return DenyResult(n, us, them, ruleset.name, mode, (), (), (f"{won} has won the series, so there is nothing left to pick or ban.",), seed, runs)
+
     locked_games = tuple(g for g in series.games if g.locked and g.number < n)
     locks = compute_locks(series.games, ruleset, series.team_names, n)
     used = game.champions if game is not None else frozenset()
@@ -108,7 +113,7 @@ def deny_recommendations(series: Series, ruleset: RuleSet, us: str, pools: Mappi
     # ---------- deny picks ----------
     picks: list[Recommendation] = []
     if mode != "hard_fearless":
-        notes.append(f"Under {mode} a pick does not take a champion away from the opponent, so there are no deny picks.")
+        notes.append(f"Under {mode.replace('_', ' ')} rules a pick does not take a champion away from the opponent, so there are no deny picks.")
     elif n >= max_games:
         notes.append(f"Game {n} is the last possible game, so a pick denies nothing later.")
     elif their_pool:
@@ -168,20 +173,20 @@ def deny_recommendations(series: Series, ruleset: RuleSet, us: str, pools: Mappi
             if worst and worst[3] > worst[2]:
                 pl, g, b_share, w_share = worst
                 evidence.append(f"Forecast: {pl} starts Game {g} with fewer than {threshold} comfort picks in "
-                                f"{w_share:.0%} of runs, up from {b_share:.0%} ({runs} runs, seed {seed})")
+                                f"{w_share:.0%} of simulated series, up from {b_share:.0%} ({runs} runs, seed {seed})")
             evidence.append(f"Comfort picks removed from {them} over Games {n + 1}-{max_games}: {comfort_drop:.1f} on average")
             mine = _owners(our_pool, c)
             if mine:
                 evidence.append(f"Cost to you: it is also in {mine[0].player}'s pool ({mine[0].tier.value}), and picking it locks it for you too")
             if win_points_pick and c in win_points_pick:
                 pts = win_points_pick[c]
-                evidence.append(f"Win estimate for this game if you pick it now: {'+' if pts >= 0 else '−'}{abs(pts):.1f} pts (F4)")
+                evidence.append(f"Win estimate for this game if you pick it now: {'+' if pts >= 0 else '−'}{abs(pts):.1f} points")
             if worst and worst[3] - worst[2] >= 0.05:
                 pl, g, b_share, w_share = worst
-                tail = f", and {pl} is then short of comfort picks in Game {g} in {w_share:.0%} of runs (was {b_share:.0%})"
+                tail = f". {pl} is then more likely to run short in Game {g}: {w_share:.0%} of simulations, up from {b_share:.0%}"
             else:
                 tail = f"; the forecast shows {them} still has comfort options later"
-            headline = (f"Pick {c} now: it is {main.player}'s {main.tier.value} pick"
+            headline = (f"Pick {c} yourself: it is {main.player}'s {main.tier.value} pick"
                         + (f" ({r.count}/{r.total} games)" if r else "") + tail)
             score = round(short_gain + 0.01 * comfort_drop, 4)
             picks.append(Recommendation("pick", c, score, headline, tuple(evidence), low,
@@ -227,7 +232,7 @@ def deny_recommendations(series: Series, ruleset: RuleSet, us: str, pools: Mappi
             evidence.append("A ban lasts one game; picking it instead denies it for the rest of the series (see deny picks)")
         if win_points_ban and c in win_points_ban and abs(win_points_ban[c]) >= 0.05:
             pts = win_points_ban[c]
-            evidence.append(f"Win estimate if you ban it now: {'+' if pts >= 0 else '−'}{abs(pts):.1f} pts (F4)")
+            evidence.append(f"Win estimate if you ban it now: {'+' if pts >= 0 else '−'}{abs(pts):.1f} points")
         headline = f"Ban {c}: {them} picked it in {r.count}/{r.total} games {where}"
         bans.append(Recommendation("ban", c, score, headline, tuple(evidence), r.low_sample(min_sample),
                                    {"rate": {"count": r.count, "total": r.total}, "game_specific": use_game}))

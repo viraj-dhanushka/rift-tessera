@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
 from fastapi.testclient import TestClient
@@ -51,7 +52,7 @@ def test_locked_pick_is_refused_with_game_and_team(client):
     assert gone["can_place"] is False and "in Game" in gone["blocked"]
     r = client.post("/api/series/demo/place", json={"champion": gone["champion"], "role": "mid"})
     assert r.status_code == 409
-    assert "Game" in r.json()["detail"] and "locked" in r.json()["detail"]
+    assert re.search(r"can't pick .*: .+ picked it in Game \d", r.json()["detail"])
 
 
 def test_pick_records_role_and_player_then_undo_redo(client):

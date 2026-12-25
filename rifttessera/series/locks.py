@@ -92,4 +92,4 @@ def describe_lock(locks: LockSet, team: str, champion: str) -> str | None:
     if src is None:
         return None
     verb = "picked" if src.phase is Phase.PICK else "banned"
-    return f"{champion} is locked for {team}: {verb} by {src.by_team} in Game {src.game}"
+    return f"{team} can't pick {champion}: {src.by_team} {verb} it in Game {src.game}"

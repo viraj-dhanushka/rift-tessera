@@ -15,7 +15,7 @@
  "tendencies": {
   "items": [
    {
-    "text": "Locks in jungle before the opponent's jungle",
+    "text": "Chooses their jungle player's champion before seeing the opponent's",
     "rate": {
      "count": 95,
      "total": 112,
@@ -26,7 +26,7 @@
     }
    },
    {
-    "text": "Holds mid for the counter-pick",
+    "text": "Waits to see the opponent's mid champion before choosing their own",
     "rate": {
      "count": 92,
      "total": 112,
@@ -330,21 +330,21 @@
    {
     "kind": "pick",
     "champion": "Blitzcrank",
-    "headline": "Pick Blitzcrank now: it is ET Support's comfort pick (20/112 games), and ET Support is then short of comfort picks in Game 5 in 70% of runs (was 23%)",
+    "headline": "Pick Blitzcrank yourself: it is ET Support's comfort pick (20/112 games). ET Support is then more likely to run short in Game 5: 70% of simulations, up from 23%",
     "low_sample": false,
     "cost": null
    },
    {
     "kind": "pick",
     "champion": "Rell",
-    "headline": "Pick Rell now: it is ET Support's comfort pick (16/112 games), and ET Support is then short of comfort picks in Game 5 in 68% of runs (was 23%)",
+    "headline": "Pick Rell yourself: it is ET Support's comfort pick (16/112 games). ET Support is then more likely to run short in Game 5: 68% of simulations, up from 23%",
     "low_sample": false,
     "cost": null
    },
    {
     "kind": "pick",
     "champion": "Syndra",
-    "headline": "Pick Syndra now: it is ET Mid's comfort pick (17/112 games), and ET Mid is then short of comfort picks in Game 4 in 100% of runs (was 46%)",
+    "headline": "Pick Syndra yourself: it is ET Mid's comfort pick (17/112 games). ET Mid is then more likely to run short in Game 4: 100% of simulations, up from 46%",
     "low_sample": false,
     "cost": null
    },

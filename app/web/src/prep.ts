@@ -1,6 +1,7 @@
 // Prep Sheet (F11): one printable page per opponent. The server decides what is on it.
 
-import { $, api, type Child, type DataSource, fill, h, linkPages, plural, sourceLine, toast } from "./common.js";
+import { $, api, type Child, type DataSource, fill, formatName, h, linkPages, plural, RULE_MEANS, ruleName, sourceLine, toast } from "./common.js";
+import { initHelp } from "./help.js";
 
 interface Rate { count: number; total: number; unit: string; value: number | null; low: boolean; text: string; }
 interface Watch { game: number; player: string; role: string; median: number; p10: number; p90: number; short_share: number; comfort: { champion: string; games: number | null }[]; }
@@ -47,7 +48,7 @@ async function start(): Promise<void> {
   if (asked?.mode === "plan") { st.plan ??= asked.id; st.series = asked.root; }
   const roots = st.items.filter(s => s.mode !== "plan");
   if (!roots.some(r => r.id === st.series)) st.series = roots[0].id;
-  fill($("ps-series"), ...roots.map(r => h("option", { value: r.id, selected: r.id === st.series }, `${r.id} · ${r.teams.join(" vs ")} · ${r.format.toUpperCase()}`)));
+  fill($("ps-series"), ...roots.map(r => h("option", { value: r.id, selected: r.id === st.series }, `${r.id} · ${r.teams.join(" vs ")} · ${formatName(r.format)}`)));
   $<HTMLInputElement>("ps-since").value = st.since;
   await load();
 }
@@ -93,13 +94,13 @@ function render(s: Sheet): void {
   document.title = `Prep sheet · ${s.us} vs ${s.them}`; // also the suggested PDF file name
   const n = s.next_game;
   const f = s.built.forecast;
-  const runs = f ? `${f.runs.toLocaleString("en")} runs, seed ${f.seed}` : "";
+  const runs = f ? `${f.runs.toLocaleString("en")} simulated series` : "";
   const watched = runs && s.plan.has_plan ? `If we follow the plan: ${runs}` : runs;
   const range = n ? (n.number === n.last ? `Game ${n.last}` : `Games ${n.number} to ${n.last}`) : "";
   fill($("sheet"),
     h("header", { class: "ps-head" },
       h("div", {}, h("h1", {}, `${s.us} vs ${s.them}`),
-        h("p", {}, [`${s.format.toUpperCase()}, ${s.built.ruleset.replace("_", " ")}`, `score ${s.score[s.us]}–${s.score[s.them]}`].join(" · "))),
+        h("p", {}, [`${formatName(s.format)}, ${ruleName(s.built.ruleset)}`, `score ${s.score[s.us]}–${s.score[s.them]}`].join(" · "))),
       n ? h("div", { class: "ps-next" }, h("strong", {}, `Next: Game ${n.number}`),
         h("p", {}, n.our_side ? `We are ${n.our_side} side${n.we_draft_first === null ? "" : n.we_draft_first ? ", drafting first" : ", drafting second"}` : "Sides not set")) : h("strong", {}, "Series over")),
     h("div", { class: "ps-cols ps-scouting" },
@@ -113,7 +114,7 @@ function render(s: Sheet): void {
         s.shifts.note ? h("p", { class: "ps-none" }, s.shifts.note) : null,
         h("ul", {}, ...s.shifts.summary.map(x => h("li", {}, x))))),
     section(s.moves.pinned ? `Our moves for Game ${s.moves.game}` : `Top moves for Game ${s.moves.game} (none pinned)`,
-      `${s.plan.has_plan ? "If nobody follows a plan" : "Estimates"}: ${s.built.deny.runs} runs, seed ${s.built.deny.seed}`, "",
+      `${s.plan.has_plan ? "If nobody follows a plan" : "Estimates"}: ${s.built.deny.runs} simulated series`, "",
       ...[...s.moves.clashes, ...s.moves.notes].map(x => h("p", { class: "ps-warn" }, x)),
       h("ul", { class: "ps-moves" }, ...s.moves.items.map(m => h("li", {}, h("span", { class: `ps-kind ps-${m.kind}` }, m.kind),
         h("span", {}, `${m.headline}.`, low(m.low_sample), m.cost ? h("span", { class: "ps-dim" }, ` ${m.cost}.`) : null)))),
@@ -126,8 +127,8 @@ function render(s: Sheet): void {
       s.plan.note ? h("p", { class: "ps-note" }, s.plan.note) : null,
       s.plan.warnings.length ? h("p", { class: "ps-warn" }, s.plan.warnings.join(" ")) : null,
       s.plan.players.length ? planTable(s.plan) : null,
-      s.plan.players.length ? h("p", { class: "ps-key" }, s.plan.has_plan ? "Percentage: share of runs in which the planned champion was still open. " : "",
-        "Left: median comfort picks the player still has when that game starts.") : null),
+      s.plan.players.length ? h("p", { class: "ps-key" }, s.plan.has_plan ? "Percentage: share of simulations in which the planned champion was still open. " : "",
+        "Left: comfort picks the player still has when that game starts.") : null),
     built(s));
   fitToPage();
 }
@@ -156,7 +157,7 @@ function watch(rows: Watch[], note: string): HTMLElement {
   if (note) return h("p", { class: "ps-none" }, note);
   if (!rows.length) return h("p", { class: "ps-none" }, "Nobody runs short in the forecast.");
   return h("ul", {}, ...rows.map(r => h("li", {}, h("b", {}, `${r.player} (${r.role}) from Game ${r.game}`),
-    `: ${r.median} comfort left (${r.p10}–${r.p90}), short in ${pct(r.short_share)} of runs. `,
+    `: ${plural(r.median, "comfort pick")} left (range ${r.p10}–${r.p90}), short in ${pct(r.short_share)} of simulations. `,
     r.comfort.length ? h("span", { class: "ps-dim" }, `Not used yet: ${r.comfort.map(c => `${c.champion}${games(c.games)}`).join(", ")}`) : h("span", { class: "ps-dim" }, "No unused comfort picks"))));
 }
 
@@ -178,8 +179,11 @@ function built(s: Sheet): HTMLElement {
   const b = s.built;
   const f = b.forecast;
   return h("footer", { class: "ps-built" },
+    h("p", {}, h("b", {}, "Words: "), RULE_MEANS[b.ruleset] ? `${ruleName(b.ruleset)}: ${RULE_MEANS[b.ruleset]} ` : "",
+      "Comfort pick: a champion the player knows well and plays often. Top, jungle, mid, bot and support: the five player roles. ",
+      "Ban: block a champion for one game. 37/59 games: it happened in 37 of 59."),
     h("p", {}, [
-      `Built ${b.on}`, `Rule set ${b.ruleset}`,
+      `Built ${b.on}`, `Rules: ${ruleName(b.ruleset)}`,
       b.patches ? `Patches ${b.patches[0] === b.patches[1] ? b.patches[0] : `${b.patches[0]} to ${b.patches[1]}`}` : "Patches: none",
       b.dates ? `Scouting games ${b.dates[0]} to ${b.dates[1]}` : null,
       f ? `Forecast seed ${f.seed}, ${f.runs.toLocaleString("en")} runs` : null,
@@ -194,4 +198,5 @@ $<HTMLSelectElement>("ps-series").addEventListener("change", ev => { st.series =
 $<HTMLSelectElement>("ps-plan").addEventListener("change", ev => { st.plan = (ev.target as HTMLSelectElement).value; void load(); });
 $<HTMLInputElement>("ps-since").addEventListener("change", ev => { st.since = (ev.target as HTMLInputElement).value; void load(); });
 $("ps-print").addEventListener("click", () => window.print());
+initHelp("prep");
 start().catch(e => toast(`Could not load the prep sheet: ${(e as Error).message}`));

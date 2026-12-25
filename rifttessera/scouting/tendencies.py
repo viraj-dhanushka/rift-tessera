@@ -157,16 +157,16 @@ def _top(bans_by, bans_against, first_picks, blind, pairs, min_sample, k) -> tup
     for s in first_picks:
         role = f" ({s.roles[0][0]})" if s.roles else ""
         for side, r in ((Side.BLUE, s.blue), (Side.RED, s.red)):
-            cands.append(Tendency("first_pick", f"Picks {s.champion}{role} in the first rotation on {side.value} side", r))
+            cands.append(Tendency("first_pick", f"Picks {s.champion}{role} early in the draft on {side.value} side", r))
     for s in bans_against:
         cands.append(Tendency("banned_against", f"Opponents ban {s.champion} against them", s.overall))
     for p in pairs:
         cands.append(Tendency("ban_pair", f"Bans {p.champions[0]} and {p.champions[1]} together on {p.side.value} side", p.rate))
     for b in blind:
         if b.blind.value is not None and b.blind.value >= 0.75:
-            cands.append(Tendency("blind", f"Locks in {b.role} before the opponent's {b.role}", b.blind))
+            cands.append(Tendency("blind", f"Chooses their {b.role} player's champion before seeing the opponent's", b.blind))
         elif b.blind.value is not None and b.blind.value <= 0.25:
-            cands.append(Tendency("counter", f"Holds {b.role} for the counter-pick",
+            cands.append(Tendency("counter", f"Waits to see the opponent's {b.role} champion before choosing their own",
                                   Rate(b.blind.total - b.blind.count, b.blind.total)))
     ranked = sorted((c for c in cands if not c.rate.low_sample(min_sample) and c.rate.count > 0),
                     key=lambda c: (-(c.rate.value or 0), -c.rate.count, c.text))

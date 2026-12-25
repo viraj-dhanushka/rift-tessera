@@ -526,3 +526,45 @@ table.bp-table td, table.bp-table th { vertical-align: top; }
 .pl-rows { max-height: 320px; overflow-y: auto; margin-top: 8px; }
 .pl-skipped td { color: var(--muted); }
 .pl-unresolved td { color: var(--gold); }
+
+/* ---------- help for newcomers ---------- */
+.term { background: none; border: 0; padding: 0; margin: 0; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; text-align: inherit; cursor: help; text-decoration: underline dotted; text-decoration-color: var(--gold); text-underline-offset: 3px; }
+.term:hover { text-decoration-style: solid; }
+.term-tip { position: fixed; inset: auto; margin: 0; width: max-content; max-width: min(320px, calc(100vw - 16px)); padding: 9px 12px; background: var(--surface-3); color: var(--text); border: 1px solid var(--gold); border-radius: 8px; font-size: 13px; line-height: 1.45; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
+.term-tip strong { display: block; }
+.intro { display: flex; justify-content: space-between; align-items: center; gap: 12px 24px; flex-wrap: wrap; padding: 14px 20px; background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.intro > div:first-child { flex: 1 1 420px; max-width: 95ch; }
+.intro h2 { font-size: 16px; }
+.intro p { margin: 4px 0 0; font-size: 14px; line-height: 1.55; }
+.intro p.small { font-size: 12px; }
+.intro-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.dialog.help { width: min(680px, 94vw); }
+.dialog.help h3 { font-size: 14px; margin: 16px 0 6px; }
+.dialog.help p { margin: 0 0 8px; }
+.dialog.help a:not(.btn) { color: var(--gold); }
+.dialog.help dl { grid-template-columns: 150px 1fr; gap: 8px 14px; }
+.dialog.help dt { color: var(--text); font-weight: 600; }
+.help-pages { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.dialog.help .actions { position: sticky; bottom: -20px; margin: 14px -20px -20px; padding: 12px 20px; background: var(--surface); border-top: 1px solid var(--line); }
+@media (max-width: 520px) { .dialog.help dl { grid-template-columns: 1fr; gap: 2px; } .dialog.help dd { margin-bottom: 8px; } }
+.guide { position: fixed; z-index: 35; right: 20px; bottom: 20px; width: min(420px, calc(100vw - 24px)); max-height: 60vh; overflow: auto; padding: 14px 16px; background: var(--surface-3); border: 2px solid var(--gold); border-radius: 12px; box-shadow: 0 14px 40px rgba(0, 0, 0, .6); }
+.guide h2 { font-size: 16px; margin: 2px 0 6px; }
+.guide h2:focus { outline: none; }
+.guide p { margin: 0; }
+.guide-text { font-size: 14px; line-height: 1.5; }
+.guide .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.guide-target { outline: 3px solid var(--gold); outline-offset: 4px; border-radius: 8px; scroll-margin-top: 16px; }
+body.guiding { padding-bottom: 320px; }
+@media (max-width: 520px) { .guide { right: 12px; bottom: 12px; } }
+.bp-key { margin: 0; }
+.fc-settings { padding-top: 10px; }
+@media print { .intro, .guide, .term-tip { display: none; } }
+.tile .t-sub > span:first-child:not(.t-status) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+@media (max-width: 760px) {
+  .series-strip { grid-template-columns: minmax(0, 1fr); }
+  .game-tabs { overflow-x: auto; }
+  .series-actions { justify-content: flex-start; }
+  .wb-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .wb-track { grid-column: 1 / -1; grid-row: 2; }
+}
+.wb-title { font-size: 12.5px; font-weight: 600; color: var(--text); }

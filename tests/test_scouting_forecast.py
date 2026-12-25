@@ -163,7 +163,7 @@ def test_risk_list_sorted_and_worded():
     risks = risk_list(r, "Granite Owls")
     assert risks == sorted(risks, key=lambda x: (x.game, x.comfort_median, x.player))
     for x in risks:
-        assert "median of 300 runs, seed 1" in x.text
+        assert "median of 300 simulated series" in x.text
 
 
 def test_unknown_format_rejected():

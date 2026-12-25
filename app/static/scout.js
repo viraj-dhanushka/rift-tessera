@@ -1,6 +1,7 @@
 // Rift Tessera Scouting (F1 Draft DNA, F2 Fearless Shift Map, F5 forecast). Renders the server's
 // scouting view; every number on screen arrives with its count and sample size.
-import { $, api, fill, h, sourceLine, toast } from "./common.js";
+import { $, api, fill, formatName, h, ruleName, sourceBanner, sourceLine, toast } from "./common.js";
+import { initHelp, term } from "./help.js";
 // ---------- state (mirrored in the URL so a view can be shared) ----------
 const params = new URLSearchParams(location.search);
 const st = {
@@ -46,7 +47,7 @@ function table(headers, rows, empty) {
 const roles = (rs) => rs.map(r => `${r.role}${rs.length > 1 ? ` ${r.count}` : ""}`).join(" · ");
 // ---------- Q1: Draft DNA ----------
 function renderDNA(d) {
-    fill($("top5"), ...(d.top.length ? d.top.map((t, i) => h("li", { class: `top-item k-${t.kind}` }, h("span", { class: "top-n" }, i + 1), h("span", { class: "top-text" }, t.text, h("span", { class: "kind" }, t.kind.replace("_", " "))), rateEl(t.rate))) : [h("li", { class: "muted" }, `No tendency reaches the minimum sample of ${d.min_sample} games with these filters.`)]));
+    fill($("top5"), ...(d.top.length ? d.top.map((t, i) => h("li", { class: `top-item k-${t.kind}` }, h("span", { class: "top-n" }, i + 1), h("span", { class: "top-text" }, t.text, h("span", { class: "kind" }, t.kind.replace("_", " "))), rateEl(t.rate))) : [h("li", { class: "muted" }, `No habit shows up in at least ${d.min_sample} games with these filters.`)]));
     const champRows = (xs, withRoles = false) => xs.map(s => [
         s.champion, ...(withRoles ? [h("span", { class: "muted" }, roles(s.roles))] : []),
         rateEl(s.overall), rateEl(s.blue, { side: "blue", compact: true }), rateEl(s.red, { side: "red", compact: true }),
@@ -66,7 +67,7 @@ function renderDNA(d) {
 // ---------- Q2: Shift Map ----------
 function renderShift(s) {
     fill($("shift-summary"), ...(s.summary.length ? s.summary.map(x => h("li", {}, x)) : [h("li", { class: "muted" }, "No clear shift with these filters.")]));
-    fill($("shift-basis"), `${s.series} Fearless series` + (s.excluded_series ? ` · ${s.excluded_series} non-Fearless series left out` : "") + ` · min sample ${s.min_sample} games per column`);
+    fill($("shift-basis"), `${s.series} Fearless series` + (s.excluded_series ? ` · ${s.excluded_series} other series left out` : "") + ` · columns with fewer than ${s.min_sample} games are marked low sample`);
     const max = Math.max(1, ...s.columns.flatMap(c => (st.showBans ? c.bans : c.picks).map(x => x.rate.value ?? 0)));
     fill($("shift-columns"), ...s.columns.map(c => {
         const items = st.showBans ? c.bans.map(b => ({ ...b, saved: false })) : c.picks;
@@ -78,7 +79,8 @@ function renderShift(s) {
     fill($("saved"), table(["Champion", "Role", "Games 1–2", "Games 3–5"], s.saved_for_later.map(p => [p.champion, p.role ?? "not set", rateEl(p.early), rateEl(p.late)]), "No champion meets the rule with these filters."));
     fill($("fallbacks"), table(["Role", "Main pick", "Played when open", "Gone", "Instead they pick"], s.fallbacks.map(f => [f.role, f.primary, rateEl(f.primary_rate), `${f.unavailable} games`,
         f.replacements.length ? h("span", {}, ...f.replacements.slice(0, 3).map((r, i) => h("span", { class: i ? "muted" : "" }, `${i ? ", " : ""}${r.champion} ${r.count}`))) : h("span", { class: "muted" }, "—")]), "No picks in these games."));
-    $("style-drift").textContent = `Style drift: ${s.style_drift.reason}.`;
+    $("style-drift").textContent = "How their style of play changes: not available yet.";
+    $("style-drift").title = s.style_drift.reason;
 }
 // ---------- F5: forecast ----------
 let fcToken = 0;
@@ -126,15 +128,17 @@ function heat(n, threshold) {
 }
 function renderForecast(fc) {
     const m = fc.model;
-    fill($("fc-meta"), h("span", { class: "est" }, fc.label), ` ${fc.runs.toLocaleString()} runs · seed ${fc.seed} · ${fc.format.toUpperCase()} · ${fc.ruleset}`, fc.series ? ` · starting after Game ${fc.played} of series ${fc.series}` : " · from Game 1", ` · pick weights comfort ${m.comfort_weight}, playable ${m.playable_weight}, emergency ${m.emergency_weight} · ${m.bans_per_team} bans per team aimed at the other team's pool`, ` · flag when median comfort < ${fc.threshold}`);
+    fill($("fc-meta"), h("span", { class: "est" }, fc.label), ` From ${fc.runs.toLocaleString()} `, term("simulation", "simulated series"), `: ${formatName(fc.format)}, ${ruleName(fc.ruleset)}, `, fc.series ? `starting after Game ${fc.played} of series ${fc.series}.` : "starting from Game 1.", h("br"), "Big number: ", term("comfort", "comfort picks"), " the player still has when that game starts. Small numbers: the usual range (about 8 in 10 simulations fall in it). Red: fewer than ", `${fc.threshold} left.`);
+    $("fc-tech").textContent = `Players choose by weight: comfort ${m.comfort_weight}, playable ${m.playable_weight}, emergency ${m.emergency_weight}. ` +
+        `Each team makes ${m.bans_per_team} bans aimed at the other team's pool. The big number is the median and the range is the 10th to 90th percentile. Seed ${fc.seed}.`;
     const games = fc.teams[0]?.players[0]?.games.map(g => g.game) ?? [];
     fill($("fc-teams"), ...fc.teams.map((t, i) => {
         const isUs = i === 0;
-        return h("div", { class: `fc-team${isUs ? " us" : " them"}` }, h("h3", {}, t.team, h("span", { class: "fc-role" }, isUs ? "us · risk list" : "opponent · target list")), t.risks.length
+        return h("div", { class: `fc-team${isUs ? " us" : " them"}` }, h("h3", {}, t.team, h("span", { class: "fc-role" }, isUs ? "us: who to watch" : "opponent: who to target")), t.risks.length
             ? h("ul", { class: "risks" }, ...t.risks.map(r => h("li", {}, r)))
-            : h("p", { class: "muted small" }, `No player drops below ${fc.threshold} comfort picks.`), h("table", { class: "data heat" }, h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Player"), ...games.map(g => h("th", { scope: "col" }, `Start of G${g}`)))), h("tbody", {}, ...t.players.map(p => h("tr", {}, h("th", { scope: "row" }, h("div", {}, p.player), h("div", { class: "muted small" }, p.has_pool ? `${p.role} · pool ${p.pool_size}` : `${p.role} · no pool`)), ...(p.has_pool ? p.games.map(o => h("td", {
+            : h("p", { class: "muted small" }, `No player drops below ${fc.threshold} comfort picks.`), h("table", { class: "data heat" }, h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Player"), ...games.map(g => h("th", { scope: "col" }, `Game ${g}`)))), h("tbody", {}, ...t.players.map(p => h("tr", {}, h("th", { scope: "row" }, h("div", {}, p.player), h("div", { class: "muted small" }, p.has_pool ? `${p.role} · pool ${p.pool_size}` : `${p.role} · no pool`)), ...(p.has_pool ? p.games.map(o => h("td", {
             class: `hc ${heat(o.comfort_median, fc.threshold)}${p.first_short_game === o.game ? " first-short" : ""}`,
-            title: `${p.player}, start of Game ${o.game}: median ${o.comfort_median} comfort (10th–90th percentile ${o.comfort_p10}–${o.comfort_p90}), ${o.total_median} in whole pool; out of pool in ${Math.round(o.out_of_pool * 100)}% of runs`,
+            title: `${p.player}, start of Game ${o.game}: usually ${o.comfort_median} comfort picks left (range ${o.comfort_p10}–${o.comfort_p90}), ${o.total_median} champions in all; nothing left in ${Math.round(o.out_of_pool * 100)}% of simulations`,
         }, h("span", { class: "hc-n" }, o.comfort_median), h("span", { class: "hc-range" }, `${o.comfort_p10}–${o.comfort_p90}`)))
             : [h("td", { class: "muted small", colspan: games.length }, "no pool: not forecast")]))))));
     }));
@@ -161,7 +165,8 @@ async function loadScout() {
 }
 function renderAll(v) {
     document.querySelectorAll(".team-name").forEach(el => { el.textContent = v.team; });
-    $("source-banner").textContent = sourceLine(v.data_source);
+    $("source-banner").textContent = sourceBanner(v.data_source);
+    $("source-banner").title = sourceLine(v.data_source);
     fill($("patch-chips"), ...st.allPatches.map(p => h("button", {
         class: "chip plain", type: "button", "aria-pressed": st.patches.length === 0 || st.patches.includes(p) ? "true" : "false",
         onclick: () => togglePatch(p),
@@ -178,7 +183,7 @@ function renderAll(v) {
     fill($("basis"), h("strong", {}, `${d.games} games`), ` in ${d.series} series`, filtered ? " (filtered)" : "", h("details", { class: "sources" }, h("summary", {}, `${d.sources.length} sources`), h("ul", {}, ...d.sources.map(s => h("li", {}, s.replace(/^generated:/, "generated sample "))))));
     renderDNA(d);
     renderShift(v.shift);
-    $("foot").textContent = `Draft DNA and Shift Map recompute from the filtered games only. Low sample = fewer than ${v.filter.min_sample} games.`;
+    $("foot").textContent = `Everything about past games uses only the games that match the filters. Low sample = fewer than ${v.filter.min_sample} games.`;
 }
 function togglePatch(p) {
     const all = st.allPatches;
@@ -253,4 +258,5 @@ function setShowBans(b) {
     if (st.view)
         renderShift(st.view.shift);
 }
+initHelp("scout");
 boot().catch(e => toast(`Could not load scouting: ${e.message}`));

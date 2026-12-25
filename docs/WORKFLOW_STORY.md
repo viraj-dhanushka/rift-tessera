@@ -66,3 +66,17 @@ One entry per delegated task: what was asked, what the agent got wrong, how it w
 - The forecast kept showing its old result after a pool changed, because its cache did not include the pools.
 
 **Result:** pools can be imported, fixed, edited and exported. Every team's real pool exports and imports back unchanged.
+
+## 25 Dec 2026: help for newcomers (Claude Code)
+
+**Asked:** can someone with no background knowledge understand this? The answer was no, so: add beginner help.
+
+**What went wrong, and the fix**
+
+- The app opened straight into a live draft and never said what Fearless, a ban or a comfort pick is. It now has an introduction, a 3-step example and explained words.
+- Three separate agents reviewed it: one as a newcomer, one for accuracy, one for page bugs. They found 17 problems.
+- Some explanations were simple but not true. "The champions a player is best at" was wrong for real match data, where the lists only show what a player picks often.
+- The advice said "Pick Blitzcrank now" during a ban turn. A beginner who followed it would have banned the champion.
+- The app still gave draft advice after a series was over, and the guide could not be reopened once stopped on its first step.
+
+**Result:** every page says what it shows, and the guide explains the series on screen. It has not been tried by a real newcomer yet.

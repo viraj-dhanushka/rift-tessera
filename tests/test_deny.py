@@ -1,6 +1,8 @@
 """F6 Fearless deny recommendations."""
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -32,7 +34,7 @@ def test_recommendations_are_deterministic_and_show_their_numbers(state):
     a, b = _run(state), _run(state)
     assert a == b and a.picks and a.bans and a.label == "estimate"
     for r in a.picks:
-        if "short of comfort" in r.headline:  # a forecast claim names its runs and seed
+        if "run short" in r.headline:  # a forecast claim names its runs and seed
             assert any("150 runs, seed 1" in e for e in r.evidence)
         assert any("/" in e for e in r.evidence)  # a count/total behind every pick
     for r in a.bans:
@@ -88,3 +90,10 @@ def test_api_returns_recommendations_and_caches(state):
     assert c.get("/api/series/demo/deny", params={"runs": 150}).json()["picks"] == d["picks"]
     assert len(state.denies) == 1
     assert c.get("/api/series/nope/deny").status_code == 404
+
+
+def test_no_advice_once_the_series_is_decided(state):
+    s = state.service.create_series("over", "bo5", "standard", state.data.team("Granite Owls"), state.data.team("Ember Tide"), actor="test")
+    games = tuple(replace(g, number=i, winner="Granite Owls", locked=True) for i, g in enumerate((state.service.get("demo").games[0],) * 3, 1))
+    r = deny_recommendations(replace(s, games=games), state.service.ruleset("over"), "Granite Owls", state.pools, state.service.champions)
+    assert not r.picks and not r.bans and "has won the series" in r.notes[0]

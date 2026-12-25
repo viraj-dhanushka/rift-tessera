@@ -147,7 +147,7 @@ def test_series_flow_hard_fearless():
     picked = g1.picks()[0]
     # Game 2's first steps are bans; burn them, then try to pick a Game 1 champion.
     draft(svc, "s1", full_game(20)[:6])
-    with pytest.raises(SeriesError, match=f"picked by .* in Game 1"):
+    with pytest.raises(SeriesError, match="can't pick .*: .* picked it in Game 1"):
         svc.place("s1", picked.champion, "coach")
     grid = svc.grid("s1", 2, "Alpha")
     assert grid[picked.champion] is Status.LOCKED_BOTH

@@ -42,7 +42,7 @@
     <label class="field inline"><span>From</span><input id="since" type="date"></label>
     <label class="field inline"><span>To</span><input id="until" type="date"></label>
     <label class="field inline" title="Rates from fewer games than this are marked low sample and never ranked">
-      <span>Min sample</span><input id="min-sample" type="number" min="1" max="50" step="1" class="num">
+      <span>Fewest games to count</span><input id="min-sample" type="number" min="1" max="50" step="1" class="num">
     </label>
     <button id="reset" class="btn ghost small" type="button">Reset filters</button>
     <div id="basis" class="basis"></div>
@@ -51,29 +51,29 @@
   <main class="scout">
     <section class="q-block" aria-labelledby="q1-title">
       <header class="q-head">
-        <span class="q-tag">Q1</span>
+        <span class="q-tag">1</span>
         <div>
           <h2 id="q1-title">What pick and ban habits does <span class="team-name"></span> repeat?</h2>
-          <p class="muted">Draft DNA. Every rate shows its count. Rates from fewer games than the minimum sample are marked and left out of the top 5.</p>
+          <p class="muted">Their five strongest habits, then the details. <button type="button" class="term" data-term="count">37/59</button> means it happened in 37 of 59 games.</p>
         </div>
       </header>
       <ol id="top5" class="top5"></ol>
       <div class="panels">
-        <article class="panel" aria-labelledby="p-bans-by"><h3 id="p-bans-by">Bans by them</h3><div id="bans-by"></div></article>
+        <article class="panel" aria-labelledby="p-bans-by"><h3 id="p-bans-by"><button type="button" class="term" data-term="ban">Bans</button> by them</h3><div id="bans-by"></div></article>
         <article class="panel" aria-labelledby="p-bans-against"><h3 id="p-bans-against">Bans against them</h3><div id="bans-against"></div></article>
-        <article class="panel" aria-labelledby="p-first"><h3 id="p-first">First-rotation picks</h3><div id="first-picks"></div></article>
-        <article class="panel" aria-labelledby="p-blind"><h3 id="p-blind">Blind or counter, by role</h3><div id="blind-counter"></div></article>
+        <article class="panel" aria-labelledby="p-first"><h3 id="p-first"><button type="button" class="term" data-term="rotation">First picks</button></h3><div id="first-picks"></div></article>
+        <article class="panel" aria-labelledby="p-blind"><h3 id="p-blind"><button type="button" class="term" data-term="blind">Blind or counter</button>, by <button type="button" class="term" data-term="role">role</button></h3><div id="blind-counter"></div></article>
         <article class="panel" aria-labelledby="p-pairs"><h3 id="p-pairs">Bans they make together</h3><div id="ban-pairs"></div></article>
-        <article class="panel" aria-labelledby="p-flex"><h3 id="p-flex">Flex picks</h3><div id="flex"></div></article>
+        <article class="panel" aria-labelledby="p-flex"><h3 id="p-flex"><button type="button" class="term" data-term="flex">Flex picks</button></h3><div id="flex"></div></article>
       </div>
     </section>
 
     <section class="q-block" aria-labelledby="q2-title">
       <header class="q-head">
-        <span class="q-tag">Q2</span>
+        <span class="q-tag">2</span>
         <div>
           <h2 id="q2-title">How does <span class="team-name"></span> change in Fearless Games 3, 4 and 5?</h2>
-          <p class="muted">Fearless Shift Map. Built only from series played under a Fearless rule set.</p>
+          <p class="muted">In a <button type="button" class="term" data-term="fearless">Fearless</button> series their usual champions run out, so later games look different. Only Fearless series are counted here.</p>
         </div>
       </header>
       <ul id="shift-summary" class="callouts"></ul>
@@ -87,27 +87,33 @@
       <div id="shift-columns" class="shift-columns"></div>
       <div class="panels two">
         <article class="panel"><h3>Saved for later</h3><p id="saved-rule" class="muted small"></p><div id="saved"></div></article>
-        <article class="panel"><h3>Fallbacks when their main pick is gone</h3><p class="muted small">Main pick = the champion they play most in that role. "Gone" = locked by Fearless or banned before their pick.</p><div id="fallbacks"></div></article>
+        <article class="panel"><h3>Fallbacks when their main pick is gone</h3><p class="muted small">Main pick = the champion they play most in that role. "Gone" = already used in the series, or banned before their pick.</p><div id="fallbacks"></div></article>
       </div>
       <p id="style-drift" class="muted small not-available"></p>
     </section>
 
     <section id="forecast" class="q-block" aria-labelledby="f5-title">
       <header class="q-head">
-        <span class="q-tag alt">F5</span>
+        <span class="q-tag alt">3</span>
         <div>
           <h2 id="f5-title">When does each player run out of comfort picks?</h2>
-          <p class="muted">Pool exhaustion forecast for both teams. A seeded simulation that assumes the series goes the full distance. It is an estimate and does not predict actual picks.</p>
+          <p class="muted">The computer plays out the series many times and counts the <button type="button" class="term" data-term="comfort">comfort picks</button> each player has left. It is an <button type="button" class="term" data-term="estimate">estimate</button>, assumes every game is played, and does not predict exact picks.</p>
         </div>
       </header>
       <div class="filters inner">
         <label class="field inline"><span>Start from</span><select id="fc-series"></select></label>
-        <label class="field inline"><span>Format</span><select id="fc-format"><option value="bo3">BO3</option><option value="bo5" selected>BO5</option></select></label>
-        <label class="field inline"><span>Rule set</span><select id="fc-ruleset"><option>hard_fearless</option><option>soft_fearless</option><option>standard</option></select></label>
-        <label class="field inline"><span>Runs</span><select id="fc-runs"><option>500</option><option selected>2000</option><option>5000</option></select></label>
-        <label class="field inline"><span>Seed</span><input id="fc-seed" type="number" min="0" value="1" class="num"></label>
-        <label class="field inline" title="A player is flagged when the median comfort count drops below this"><span>Flag below</span><input id="fc-threshold" type="number" min="1" max="5" value="2" class="num"></label>
+        <label class="field inline"><span>Format</span><select id="fc-format"><option value="bo3">Best of 3</option><option value="bo5" selected>Best of 5</option></select></label>
+        <label class="field inline"><span>Rules</span><select id="fc-ruleset"><option value="hard_fearless">Hard Fearless</option><option value="soft_fearless">Soft Fearless</option><option value="standard">Standard</option></select></label>
       </div>
+      <details class="bp-how">
+        <summary>Simulation settings</summary>
+        <div class="filters inner fc-settings">
+        <label class="field inline"><span>Simulated series</span><select id="fc-runs"><option>500</option><option selected>2000</option><option>5000</option></select></label>
+        <label class="field inline" title="The same seed always gives the same result"><span>Seed</span><input id="fc-seed" type="number" min="0" value="1" class="num"></label>
+        <label class="field inline" title="A player counts as running short when they have fewer comfort picks than this"><span>Short when fewer than</span><input id="fc-threshold" type="number" min="1" max="5" value="2" class="num"></label>
+        </div>
+        <p id="fc-tech" class="muted small"></p>
+      </details>
       <p id="fc-meta" class="fc-meta" aria-live="polite"></p>
       <div id="fc-teams" class="fc-teams"></div>
     </section>
