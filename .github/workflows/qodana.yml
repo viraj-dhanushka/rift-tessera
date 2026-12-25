@@ -14,21 +14,24 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: venv-planted
+          - name: strict-real-code
             bootstrap: "[ -d .venv ] || python -m venv .venv; .venv/bin/pip install --quiet -e ."
-            plant: "yes"
-          - name: path-planted
-            bootstrap: pip install --quiet -e .
-            args: -e,QODANA_PYTHON_PATH=/opt/miniconda3/bin/python
-            plant: "yes"
-          - name: venv-pull-request-planted
+            checks: "  inspections:\n    - inspection: PyUnresolvedReferencesInspection\n      enabled: true\n    - inspection: PyArgumentListInspection\n      enabled: true\n    - inspection: PyTypeCheckerInspection\n      enabled: true\n    - inspection: PyDataclassInspection\n      enabled: true\n"
+          - name: strict-planted
             bootstrap: "[ -d .venv ] || python -m venv .venv; .venv/bin/pip install --quiet -e ."
+            checks: "  inspections:\n    - inspection: PyUnresolvedReferencesInspection\n      enabled: true\n    - inspection: PyArgumentListInspection\n      enabled: true\n    - inspection: PyTypeCheckerInspection\n      enabled: true\n    - inspection: PyDataclassInspection\n      enabled: true\n"
+            plant: "yes"
+          - name: strict-planted-pull-request
+            bootstrap: "[ -d .venv ] || python -m venv .venv; .venv/bin/pip install --quiet -e ."
+            checks: "  inspections:\n    - inspection: PyUnresolvedReferencesInspection\n      enabled: true\n    - inspection: PyArgumentListInspection\n      enabled: true\n    - inspection: PyTypeCheckerInspection\n      enabled: true\n    - inspection: PyDataclassInspection\n      enabled: true\n"
             plant: "yes"
             since: "yes"
-          - name: broken-install
+          - name: strict-broken-install
             bootstrap: pip install --quiet -e .
-          - name: broken-install-sanity-off
+            checks: "  inspections:\n    - inspection: PyUnresolvedReferencesInspection\n      enabled: true\n    - inspection: PyArgumentListInspection\n      enabled: true\n    - inspection: PyTypeCheckerInspection\n      enabled: true\n    - inspection: PyDataclassInspection\n      enabled: true\n"
+          - name: strict-broken-install-sanity-off
             bootstrap: pip install --quiet -e .
+            checks: "  inspections:\n    - inspection: PyUnresolvedReferencesInspection\n      enabled: true\n    - inspection: PyArgumentListInspection\n      enabled: true\n    - inspection: PyTypeCheckerInspection\n      enabled: true\n    - inspection: PyDataclassInspection\n      enabled: true\n"
             extra: "disableSanityInspections: true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,6 +42,7 @@ jobs:
         env:
           BOOTSTRAP: ${{ matrix.bootstrap }}
           EXTRA: ${{ matrix.extra }}
+          CHECKS: ${{ matrix.checks }}
           PLANT: ${{ matrix.plant }}
         id: prep
         run: |
@@ -48,6 +52,8 @@ jobs:
           p = pathlib.Path("qodana.yaml"); t = p.read_text()
           new = "bootstrap: |\n  { ls -la /data/project; ls /data/project/.venv/bin; } > /data/results/diag.txt 2>&1\n  { " + os.environ["BOOTSTRAP"] + "; } >> /data/results/diag.txt 2>&1\n  { git status --short; which -a python; } >> /data/results/diag.txt 2>&1\n"
           t, n = re.subn(r"(?m)^bootstrap:.*\n(?:[ ]{2}.*\n)*", lambda m: new, t); assert n == 1
+          old = "  name: qodana.recommended\n"; assert t.count(old) == 1
+          t = t.replace(old, old + os.environ["CHECKS"])
           p.write_text(t + "\n" + os.environ["EXTRA"] + "\n")
           PY
           cat qodana.yaml && git commit -qam "Use this variant"
@@ -117,6 +123,12 @@ jobs:
           print("::notice title=DIAG::" + esc((root / "diag.txt").read_text()[:3800]))
           sdk = root / "projectStructure" / "SDKs.json"
           print("::notice title=SDKS::" + esc(sdk.read_text()[:3000] if sdk.exists() else "none"))
-          log = "\n".join(l[:300] for l in (root / "log" / "idea.log").read_text(errors="replace").splitlines() if re.search(r"(?i)(venv|sdk config|QODANA_PYTHON|miniconda|pip install|requirements|headless.*sdk|PyProject)", l) and not l.startswith("\tat"))
-          print("::notice title=LOG-0::" + esc(log[:3900])); print("::notice title=LOG-1::" + esc(log[3900:7800] or "-"))
+          prof = (root / "log" / "effective.profile.xml")
+          text = prof.read_text(errors="replace") if prof.exists() else ""
+          tools = re.findall(r'<inspection_tool class="(Py\w+|RegExp\w+|Toml\w+)"([^>]*)>', text)
+          on = [c.replace("Inspection", "") + ":" + (re.search(r'level="([^"]+)"', a) or ["", "?"])[1] for c, a in tools if 'enabled="true"' in a]
+          off = [c.replace("Inspection", "") for c, a in tools if 'enabled="true"' not in a]
+          print("::notice title=EXTRA-PROFILE::" + esc(f"{len(text)} chars; on {len(on)}: {' '.join(on)[:2600]} || off {len(off)}: {' '.join(off)[:900]}"))
+          pep = "\n".join(l[:260] for l in (root / "log" / "idea.log").read_text(errors="replace").splitlines() if re.search(r"(?i)pep ?8|pycodestyle|license|pyproject.toml", l))
+          print("::notice title=EXTRA-PEP8::" + esc(pep[:2500] or "no mention"))
           PY
