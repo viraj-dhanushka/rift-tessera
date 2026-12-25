@@ -303,7 +303,7 @@ class _History:
         tiers, comfort, known = {}, defaultdict(set), set()
         for g in m.games:
             for a in g.picks():
-                if a.player in known or len(self.picks[a.player]) < self.rule.min_player_games:
+                if not a.player or a.player in known or len(self.picks[a.player]) < self.rule.min_player_games:
                     continue
                 known.add(a.player)
                 for c, t in derive_tiers(self.picks[a.player], self.rule.pool).items():
@@ -324,7 +324,8 @@ class _History:
         for g in m.games:
             self.recent.append(g.champions)
             for a in g.picks():
-                self.picks[a.player].append(a.champion)
+                if a.player:  # a pick whose player is not known belongs to nobody's pool
+                    self.picks[a.player].append(a.champion)
             if g.winner:
                 for t in (g.blue, g.red):
                     self.results[t].append(g.winner == t)
