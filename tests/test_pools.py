@@ -88,6 +88,10 @@ def test_limits_are_named():
         tables.read_table("p.csv", b"x\n" * (tables.MAX_ROWS + 1))
     with pytest.raises(tables.TooLarge, match=f"limit is {tables.MAX_COLS}"):
         tables.read_table("p.csv", b"x," * tables.MAX_COLS + b"x")
+    with pytest.raises(tables.TooLarge, match=f"{tables.MAX_TEXT:,} characters"):  # one long text repeated in every cell
+        row = [f'<c t="s" r="{chr(65 + i)}{{r}}"><v>0</v></c>' for i in range(26)]
+        tables.read_table("p.xlsx", xlsx({"S": "".join(f'<row r="{r}">{"".join(row).format(r=r)}</row>' for r in range(1, 100))},
+                                         shared=f"<si><t>{'x' * tables.MAX_CELL}</t></si>"))
     with pytest.raises(tables.TooLarge, match=f"{tables.MAX_CELL} character"):
         tables.read_table("p.csv", b"x" * (tables.MAX_CELL + 1))
     with pytest.raises(tables.TooLarge, match="row 1048576"):

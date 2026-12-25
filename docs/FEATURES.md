@@ -1,6 +1,6 @@
 # Rift Tessera: feature specification
 
-Status: planning. Nothing in this file is built yet.
+Status: F1 to F7 and F10 to F12 are built, except style drift in F2. F8, F9 and F13 are not. `docs/PLAN.md` has the details.
 Category: Cloud9 x JetBrains "Sky's The Limit" Hackathon 2026, Category 2 (LoL: Macro Scouting & Draft Management System).
 Deadline: 12 Jan 2027, 11:00 PT.
 
@@ -29,7 +29,7 @@ Source: the Devpost overview and Submission Specifics pages (read 21 Dec 2026).
 | Coach during a series | Between games there are minutes to decide what to save and what to deny | Live remaining pools, a deny list and a win-probability bar |
 | Players | Do not know how much of their pool survives to Game 4 or 5 | A per-player pool forecast and a series champion budget |
 
-Core promise: **know what the opponent will draft in every game of a Fearless series, and plan your own picks so you still have answers in Game 5.**
+Core promise: **see what an opponent usually drafts in each game of a Fearless series, and plan your own picks so you still have answers in Game 5.**
 
 ## 2. Principles
 
@@ -352,6 +352,8 @@ rifttessera/series/rulesets/  rule set data files
 
 ## 8. JetBrains tools: concrete use
 
+This is a plan, not a record. The README will list what was really used.
+
 Technological Implementation is the first judging criterion. Each tool below must leave evidence in the repo or the video.
 
 | Tool | Use | Evidence |
@@ -406,7 +408,7 @@ Repository changes:
 - Working demo at a public URL, running on sample data.
 - Text description of the features and of each JetBrains tool and what it did.
 - Methodology write-up: data, tendency definitions, model and forecast method, how it answers Q1 and Q2.
-- Public YouTube video of 3 minutes or less.
+- Public YouTube video under 3 minutes.
 - Optional bonus: the AI-powered workflow story (link to `docs/WORKFLOW_STORY.md` or a short video).
 - No GRID data, secrets or restricted material in the repository.
 

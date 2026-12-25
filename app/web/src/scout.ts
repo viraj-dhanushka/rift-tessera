@@ -1,7 +1,7 @@
 // Rift Tessera Scouting (F1 Draft DNA, F2 Fearless Shift Map, F5 forecast). Renders the server's
 // scouting view; every number on screen arrives with its count and sample size.
 
-import { $, api, type Child, type DataSource, fill, formatName, h, ruleName, sourceBanner, sourceLine, toast } from "./common.js";
+import { $, api, type Child, type DataSource, fill, formatName, h, ruleName, showSource, sourceLine, toast } from "./common.js";
 import { initHelp, term } from "./help.js";
 
 // ---------- types (mirror rifttessera/scouting/view.py) ----------
@@ -98,7 +98,7 @@ function renderDNA(d: DNA): void {
   fill($("top5"), ...(d.top.length ? d.top.map((t, i) => h("li", { class: `top-item k-${t.kind}` },
     h("span", { class: "top-n" }, i + 1),
     h("span", { class: "top-text" }, t.text, h("span", { class: "kind" }, t.kind.replace("_", " "))),
-    rateEl(t.rate))) : [h("li", { class: "muted" }, `No habit shows up in at least ${d.min_sample} games with these filters.`)]));
+    rateEl(t.rate))) : [h("li", { class: "muted" }, `Fewer than ${d.min_sample} games match these filters, so nothing is ranked.`)]));
 
   const champRows = (xs: ChampStats[], withRoles = false) => xs.map(s => [
     s.champion, ...(withRoles ? [h("span", { class: "muted" }, roles(s.roles))] : []),
@@ -163,6 +163,7 @@ function renderShift(s: Shift): void {
 // ---------- F5: forecast ----------
 
 let fcToken = 0;
+let fcTimer = 0;
 async function loadForecast(): Promise<void> {
   const token = ++fcToken;
   const q = new URLSearchParams();
@@ -242,7 +243,7 @@ async function loadScout(): Promise<void> {
 
 function renderAll(v: ScoutView): void {
   document.querySelectorAll(".team-name").forEach(el => { el.textContent = v.team; });
-  $("source-banner").textContent = sourceBanner(v.data_source);
+  showSource(v.data_source);
   $("source-banner").title = sourceLine(v.data_source);
   fill($("patch-chips"), ...st.allPatches.map(p => h("button", {
     class: "chip plain", type: "button", "aria-pressed": st.patches.length === 0 || st.patches.includes(p) ? "true" : "false",
@@ -305,7 +306,10 @@ async function boot(): Promise<void> {
   fillSeries();
   seriesSel.addEventListener("change", () => { st.series = seriesSel.value; syncUrl(); void loadForecast(); });
 
-  for (const id of ["fc-format", "fc-ruleset", "fc-runs", "fc-seed", "fc-threshold"]) $(id).addEventListener("change", () => void loadForecast());
+  for (const id of ["fc-format", "fc-ruleset", "fc-runs", "fc-seed", "fc-threshold"]) $(id).addEventListener("change", () => {
+    window.clearTimeout(fcTimer); // holding an arrow key in a number box changes it many times a second
+    fcTimer = window.setTimeout(() => void loadForecast(), 350);
+  });
   ($("since") as HTMLInputElement).addEventListener("change", e => { st.since = (e.target as HTMLInputElement).value; void loadScout(); });
   ($("until") as HTMLInputElement).addEventListener("change", e => { st.until = (e.target as HTMLInputElement).value; void loadScout(); });
   ($("min-sample") as HTMLInputElement).addEventListener("change", e => {

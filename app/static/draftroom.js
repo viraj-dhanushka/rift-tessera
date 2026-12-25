@@ -1,5 +1,5 @@
 // Rift Tessera Draft Room (F3, F12 UI). Renders the server's draft view; holds no draft rules itself.
-import { $, api, fill, formatName, h, linkPages, plural, post, RULE_MEANS, ruleName, sourceBanner, sourceLine, toast } from "./common.js";
+import { $, api, fill, formatName, h, linkPages, plural, post, RULE_MEANS, ruleName, showSource, sourceLine, toast } from "./common.js";
 import { initHelp, refreshGuide, setGuide, startGuide, term } from "./help.js";
 // ---------- state ----------
 const ROLES = ["top", "jungle", "mid", "bot", "support"];
@@ -156,7 +156,7 @@ function renderDeny(loading = false) {
     };
     setTimeout(refreshGuide);
     fill(el, head, h("p", { class: "small" }, turn, ...(d.fearless_mode === "hard_fearless"
-        ? [" If you pick a champion, ", d.them, " can't use it for the rest of the series. A ban lasts for this game only."] : [])), ...d.notes.map(n => h("p", { class: "note small" }, n)), h("div", { class: "deny-cols" }, column([term("deny", "Deny"), " picks"], ["Take these yourself to leave an opponent short of ", term("comfort", "comfort picks"), " later. Biggest effect first."], d.picks, "No deny picks."), column([term("ban", "Bans"), " for this game"], ["What they pick most at this point in a series, or in any game when there is little data."], d.bans, "No ban candidates.")));
+        ? [" If you pick a champion, ", d.them, " can't use it for the rest of the series. A ban lasts for this game only."] : [])), ...d.notes.map(n => h("p", { class: "note small" }, n)), h("div", { class: "deny-cols" }, column([term("deny", "Deny"), " picks"], ["Take these yourself to leave an opponent short of ", term("comfort", "comfort picks"), " later. Ones your players can play and that clearly hurt come first, then the biggest effect."], d.picks, "No deny picks."), column([term("ban", "Bans"), " for this game"], ["What they pick most in this game number, or in all games when there is little data. Champions their player knows best count more."], d.bans, "No ban candidates.")));
 }
 function findChampion(name) {
     const input = $("search");
@@ -177,6 +177,9 @@ async function act(fn, ok) {
     }
     catch (e) {
         toast(e.message);
+        // The server no longer has this draft, for example after it restarted: show what it has now.
+        if (e.status === 404)
+            await load(st.seriesId, null).catch(() => load("demo", null)).then(() => toast("The server no longer has that draft, so this is the demo series as it is now."), () => undefined);
     }
     finally {
         st.busy = false;
@@ -265,7 +268,7 @@ function renderTop(v) {
     badge.title = v.series.mode === "plan" ? "A what-if branch. Changes here never touch the live series." : "The real series record.";
     const us = $("us-select");
     fill(us, ...v.series.teams.map(t => h("option", { value: t, selected: t === v.series.us }, t)));
-    $("source-banner").textContent = sourceBanner(v.data_source) + (v.series.label && v.data_source.seed === null ? ` ${v.series.label}.` : "");
+    showSource(v.data_source, v.series.label && v.data_source.seed === null ? ` ${v.series.label}.` : "");
     $("source-banner").title = `${sourceLine(v.data_source)}${v.series.label ? ` ${v.series.label}.` : ""}`;
 }
 function renderStrip(v) {
@@ -358,7 +361,7 @@ function renderWinbar() {
     el.className = `winbar on${cand ? " previewing" : ""}`;
     fill(el, h("div", { class: "wb-title" }, "Estimated chance of winning this game"), h("div", { class: "wb-row" }, h("span", { class: "wb-team blue" }, h("span", { class: "wb-name" }, w.blue_team), h("span", { class: "wb-pct" }, pctText(shown))), h("div", { class: "wb-track", role: "img", "aria-label": `Estimated blue-side win chance ${pctText(shown)}${cand ? ` if ${champ} is placed` : ""}` }, h("span", { class: "wb-blue", style: `width:${shown * 100}%` }), h("span", { class: "wb-mid", "aria-hidden": "true" }), cand ? h("span", { class: "wb-ghost", style: `left:${w.p_blue * 100}%`, title: `now ${pctText(w.p_blue)}` }) : null), h("span", { class: "wb-team red" }, h("span", { class: "wb-pct" }, pctText(1 - shown)), h("span", { class: "wb-name" }, w.red_team))), h("div", { class: "wb-meta" }, h("span", { class: "est" }, w.label), cand && cs
         ? h("span", { class: "wb-preview" }, `If ${cs.team} ${cs.phase}s ${champ}${cand.role ? ` as ${cand.role}` : ""}: `, h("strong", { class: cand.points_for_acting >= 0 ? "up" : "down" }, `${pts(cand.points_for_acting)} percentage points for ${cs.team}`), cs.phase === "pick" && st.role && cand.role !== st.role ? h("span", { class: "muted" }, ` (estimate assumes ${cand.role}, not ${st.role})`) : null)
-        : h("span", { class: "wb-why" }, "Why: ", ...(top.length ? top.map((f, i) => h("span", { class: `wb-f ${f.favours}`, title: `${f.label}: blue ${f.blue}, red ${f.red}` }, `${i ? " · " : ""}${FACTORS[f.key] ?? f.label} ${pts(f.points)} percentage points for ${f.favours === "blue" ? w.blue_team : w.red_team}`)) : ["even so far"])), w.uses_draft ? null : h("span", { class: "muted", title: "Adding picks and bans did not measurably improve predictions on real matches. See the model card." }, "Team strength only: picks don't move this"), w.winner ? h("span", { class: "wb-result" }, `Result: ${w.winner} won`) : null, h("button", { class: "rules-link", type: "button", title: `Model ${w.version}`, onclick: () => void showModelCard() }, "How accurate is this?")));
+        : h("span", { class: "wb-why" }, "Why: ", ...(top.length ? top.map((f, i) => h("span", { class: `wb-f ${f.favours}`, title: `${f.label}: blue ${f.blue}, red ${f.red}` }, `${i ? " · " : ""}${FACTORS[f.key] ?? f.label} ${pts(Math.abs(f.points))} percentage points for ${f.favours === "blue" ? w.blue_team : w.red_team}`)) : ["even so far"])), w.uses_draft ? null : h("span", { class: "muted", title: "Adding picks and bans did not measurably improve predictions on real matches. See the model card." }, "Team strength only: picks don't move this"), w.uses_draft && cs?.phase === "ban" ? h("span", { class: "muted", title: "We found no measurable effect of bans, so only picks count." }, "Bans don't move this") : null, w.winner ? h("span", { class: "wb-result" }, `Result: ${w.winner} won`) : null, h("button", { class: "rules-link", type: "button", title: `Model ${w.version}`, onclick: () => void showModelCard() }, "How accurate is this?")));
 }
 function renderTeam(el, v, side) {
     const g = v.game;
@@ -390,7 +393,7 @@ function renderStep(v) {
     const buttons = [];
     if (g && !g.locked) {
         buttons.push(h("button", { class: "btn small", type: "button", disabled: g.actions.length === 0, title: "Undo (Ctrl/⌘+Z)", onclick: () => void undo() }, "Undo"));
-        buttons.push(h("button", { class: "btn small", type: "button", title: "Redo (Ctrl/⌘+Shift+Z)", onclick: () => void redo() }, "Redo"));
+        buttons.push(h("button", { class: "btn small", type: "button", disabled: !g.can_redo, title: "Redo (Ctrl/⌘+Shift+Z)", onclick: () => void redo() }, "Redo"));
         buttons.push(h("button", { class: "btn small primary", type: "button", disabled: g.state !== "complete", onclick: () => lockDialog(v) }, `Lock Game ${g.number}`));
     }
     else if (g && g.locked) {
@@ -860,7 +863,20 @@ function guide() {
 initHelp("draft");
 setGuide(guide);
 wire();
-load().then(() => {
+/** Open the series in the address. A restart clears plans and new series, so an old link opens the demo instead. */
+async function open() {
+    try {
+        await load();
+    }
+    catch (e) {
+        if (e.status !== 404 || st.seriesId === "demo")
+            throw e;
+        const gone = st.seriesId;
+        await load("demo", null);
+        toast(`"${gone}" no longer exists, so this is the demo series.`);
+    }
+}
+open().then(() => {
     const url = new URL(location.href);
     if (url.searchParams.has("guide")) {
         url.searchParams.delete("guide"); // a reload should not start it again

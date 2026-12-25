@@ -11,10 +11,11 @@
 .env
 .env.*
 .DS_Store
-data/grid
-*.duckdb
+data
+**/*.duckdb
 tests
 docs
 notebooks
+app/web
 build
 dist

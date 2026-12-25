@@ -165,6 +165,9 @@ class SeriesService:
         self.log.append(series_id, "undo", f"Game {g.number}: removed {last.phase.value} {last.champion}", actor)
         return last
 
+    def can_redo(self, series_id: str, game_no: int) -> bool:
+        return bool(self._redo.get((series_id, game_no)))
+
     def redo(self, series_id: str, actor: str, game_no: int | None = None) -> DraftAction:
         s = self.get(series_id)
         g = self._game(s, game_no)
@@ -229,6 +232,8 @@ class SeriesService:
         if s.mode != "plan":
             raise SeriesError("only plan-mode branches can be deleted")
         del self._series[series_id]
+        for key in [k for k in self._redo if k[0] == series_id]:  # the next plan can get the same ID
+            del self._redo[key]
         self.log.append(series_id, "delete_branch", "branch deleted", actor)
 
     # ----- helpers -----

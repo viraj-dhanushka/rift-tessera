@@ -2,7 +2,7 @@
 
 Deadline: 12 Jan 2027, 11:00 PT (about 3 weeks from 22 Dec 2026).
 Judged on: Technological Implementation (JetBrains tools), Design, Potential Impact, Quality of the Idea, Presentation.
-Needs: public repo with MIT license, working demo, description naming each JetBrains tool, methodology write-up, YouTube video of 3 minutes or less. Bonus: Best AI-Powered Workflow Story.
+Needs: public repo with MIT license, working demo, description naming each JetBrains tool, methodology write-up, YouTube video under 3 minutes. Bonus: Best AI-Powered Workflow Story.
 
 Angle: a draft-first Fearless coaching tool. It answers the two coaching questions in the brief (what the opponent repeats, and how they shift in Games 3 to 5), then turns them into Fearless-specific "how to win" moves: deny picks, a series champion budget, and a live win-probability bar. Other entries will mostly be Fearless trackers; we lead with prediction and planning.
 
@@ -23,6 +23,8 @@ P2: F8 macro context cards, F9 self-scout, F13 IDE agent tools.
 
 ## JetBrains tools
 
+This is a plan, not a record. The README will list what was really used.
+
 PyCharm (backend, tests, debugger), WebStorm (front end), DataSpell (GRID exploration, model training), DataGrip (DuckDB queries), JetBrains Air (parallel agents), Junie (guided tasks with `.junie/guidelines.md`), Qodana (CI gate). Commit `.idea/`, `.junie/` and `.air/`. Keep `docs/WORKFLOW_STORY.md` from day one.
 
 ## Schedule
@@ -33,11 +35,12 @@ PyCharm (backend, tests, debugger), WebStorm (front end), DataSpell (GRID explor
 
 ## Progress (25 Dec 2026)
 
-Built and tested (187 tests, `pytest`):
+Built and tested (203 tests, `pytest`):
 - Help for newcomers (`app/web/src/help.ts`):
   - An introduction on every page that can be hidden, a "New here?" window with the pages and the words used, and dotted words that explain themselves.
   - A 3-step guided example in the Draft Room, written from the series on screen.
   - Everyday wording in place of internal names. Seeds and weights stay available in tooltips, settings and the prep sheet footer.
+- Public demo mode (`RIFT_PUBLIC=1`, `app/visitors.py`): sample data only, with a private copy for each visitor. Not hosted yet.
 - F3 core: rule sets as data (`rifttessera/series/rulesets/`), hard/soft/standard locks, `SeriesService` (start game, place in rule-set order, undo/redo, lock, reopen with reason, conflicts, plan-mode branches), champion grid status.
 - F3 Draft Room web UI (`uvicorn app.main:app`):
   - FastAPI JSON API (`app/main.py`) over a library view model (`rifttessera/series/view.py`). The web layer has no draft logic.
@@ -65,13 +68,13 @@ Built and tested (187 tests, `pytest`):
     - It can start from a live series' locked games. Results are cached.
 - F4 win model (`rifttessera/model/win.py`, `live.py`):
   - Method: an explainable logistic regression (ridge, Newton's method; no numpy, no randomness), trained on every draft state of every game.
-  - Features: team form from other series, comfort, playable and off-pool picks, comfort denied by bans, and champion priority. Each uses only what is known at that draft step; a property test checks this.
+  - Features: team form from other series, comfort, playable and off-pool picks, and champion priority. Bans do not count: no effect was measurable. Each uses only what is known at that draft step; a property test checks this.
   - Holdout: the latest 20% of series.
   - Model card (`/api/model/win`, dialog in the Draft Room): accuracy, Brier score (full draft, before the draft, and baseline), a calibration chart, weights and sources.
-  - Trained on generated data for now. The generator now has a stated draft effect (+8 points per comfort pick, team strength 0.25–0.75), so the card is a check that training recovers that known effect, not a claim about real games. On seed 7 the learned comfort effect is about 6.9 points. The holdout Brier scores are 0.204 for the full draft, 0.231 before the draft, and 0.249 for the baseline. The model beats the baseline on all 5 seeds tried.
+  - Trained on generated data for now. The generator now has a stated draft effect (+8 points per comfort pick, team strength 0.25–0.75), so the card is a check that training recovers that known effect, not a claim about real games. On seed 7 the learned comfort effect is about 6.9 points. The holdout Brier scores are 0.205 for the full draft, 0.231 before the draft, and 0.249 for the baseline. On seeds 1 to 5 it beats the baseline on four and is level on one (seed 3: 0.2498 against 0.2492).
   - Retrained on GRID data with form, player ratings and series score: 67.5% accuracy on 363 later games. Draft features are off there because they did not measurably help.
 - F6 Fearless deny recommendations (`rifttessera/recommend/deny.py`, `/api/series/{id}/deny`, panel under the Draft Room grid):
-  - Deny picks (hard Fearless only): champions in the opponent's pool that we can pick now. Each is scored by how much more often an opponent player starts a later game short of comfort picks, from the F5 forecast run with and without that champion locked (same seed).
+  - Deny picks (hard Fearless only): every comfort pick the opponent has left that we can pick now. Useful ones our own players can play come first, and the text says when nobody can. Each is scored by how much more often an opponent player starts a later game short of comfort picks, from the F5 forecast run with and without that champion locked (same seed).
   - Bans: champions the opponent picks in this game number (Shift Map), or overall when that is thin, with the fallback they used when it was gone.
   - Each recommendation is one sentence plus its evidence: pool tier, count/total, forecast runs and seed, cost to us when the champion is in our pool too, and the F4 change when it is our turn. Thin evidence says "low sample".
   - Unavailable champions are never recommended. Pin and dismiss are kept per series in the browser; pinned items move to the top and go on the prep sheet (F11).
@@ -107,7 +110,7 @@ Built and tested (187 tests, `pytest`):
 
 Not built yet:
 - Features: F8, F9, F13, and style drift in F2 (needs a composition tag file).
-- Submission: Air setup, Qodana, deployment, write-ups, video.
+- Submission: hosting the demo, work in JetBrains tools and the README section about it, the video.
 
 ## Demo (3 min)
 

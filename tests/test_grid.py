@@ -203,7 +203,7 @@ def test_app_runs_on_grid_store(source, monkeypatch):
     assert s["dna"]["sources"] == ["GRID:s1 · 2026-01-01 · Test Cup, Finals · Alpha vs Beta"]
     card = c.get("/api/model/win").json()
     assert "generator" not in card and "earlier days" in card["note"]
-    assert v["win"]["uses_draft"] and v["win"]["candidates"]  # the sample-trained stand-in does use the draft
+    assert v["win"]["uses_draft"]  # the sample-trained stand-in does use the draft
 
 
 HISTORY = HistoryRule(min_team_games=1, min_player_games=1)

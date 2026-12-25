@@ -80,3 +80,24 @@ One entry per delegated task: what was asked, what the agent got wrong, how it w
 - The app still gave draft advice after a series was over, and the guide could not be reopened once stopped on its first step.
 
 **Result:** every page says what it shows, and the guide explains the series on screen. It has not been tried by a real newcomer yet.
+
+## 25 Dec 2026: public demo mode and write-ups (Claude Code)
+
+**Asked:** start the submission work.
+
+**What went wrong, and the fix**
+
+- The app was built for one coaching staff, so on a public link two judges would have changed each other's draft. Each visitor now gets a private copy.
+- The first version of that kept a copy for every request without a cookie. A host's uptime checks would have pushed real visitors out within hours. Copies are now kept only for visitors who come back.
+- A link to a plan that no longer existed opened an empty Draft Room. It now opens the demo and says why.
+- The README named seven JetBrains tools that had only been planned, and described IDE tools that were not built. Both claims were removed.
+
+- Separate agents then reviewed the write-ups and the demo, and found problems our own tests had missed:
+  - Every pick the app suggested was a champion none of our own players could play, and the prep sheet's advice contradicted the plan on the same page. Playable picks now come first.
+  - Only eight champions were simulated, and the one with the biggest effect was not among them. The simulation was made twice as fast with identical results, and now tries every comfort pick the opponent has left.
+  - Following the app's own ban advice lowered our estimated chance of winning. The effect of bans was noise, so bans no longer count.
+  - The reasons under the win bar showed a minus sign for the red team.
+  - Many slow requests at once held up every visitor. Slow work now runs one at a time and the rest waits.
+  - The README promised to "know what the opponent will draft", which the app does not do.
+
+**Result:** the demo can be hosted, and runs from only the files a container would get. It has not been hosted yet.

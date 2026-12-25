@@ -1,5 +1,5 @@
 // Series Budget (F7): compare two champion plans for a Fearless series. All planning happens on the server.
-import { $, api, fill, formatName, h, linkPages, plural, post, sourceBanner, sourceLine, toast } from "./common.js";
+import { $, api, fill, formatName, h, linkPages, plural, post, showSource, sourceLine, toast } from "./common.js";
 import { initHelp, term } from "./help.js";
 const params = new URLSearchParams(location.search);
 const st = {
@@ -80,7 +80,7 @@ function render() {
     const plans = st.sides.map(id => (id ? st.plans.get(id) : undefined));
     const first = plans[0] ?? plans[1];
     if (first) {
-        $("source-banner").textContent = sourceBanner(first.data_source);
+        showSource(first.data_source);
         $("source-banner").title = sourceLine(first.data_source);
         $("foot").textContent = `Estimates from ${first.runs.toLocaleString()} simulated series (seed ${first.seed}). A player is short with fewer than ${first.threshold} comfort picks left.`;
     }

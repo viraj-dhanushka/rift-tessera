@@ -22,10 +22,23 @@ export function fill(el: HTMLElement, ...kids: Child[]): void {
   for (const k of kids) if (k !== null && k !== undefined && k !== false) el.append(k instanceof Node ? k : String(k));
 }
 /** Where the match data comes from; `seed` is set only for generated data. */
-export interface DataSource { label: string; seed: number | null; text: string; }
+export interface DataSource { label: string; seed: number | null; text: string; own_copy?: boolean; }
 export const sourceLine = (d: DataSource) => `${d.text} Source: ${d.label}${d.seed === null ? "" : `, seed ${d.seed}`}.`;
 /** The same, in everyday words for the banner. The rest goes in its tooltip and on the prep sheet. */
-export const sourceBanner = (d: DataSource) => (d.seed === null ? sourceLine(d) : `${d.text} The teams, players and results are made up.`);
+const sourceBanner = (d: DataSource) => (d.seed === null ? sourceLine(d) : `${d.text} The teams, players and results are made up.`);
+/** Fill the yellow bar. On the public demo it also says the copy is the visitor's own and lets them start again. */
+export function showSource(d: DataSource, extra = ""): void {
+  fill($("source-banner"), sourceBanner(d) + extra, d.own_copy && " This copy is yours: nobody else sees your changes. ",
+    d.own_copy && h("button", { type: "button", class: "linkish", onclick: () => void startAgain() }, "Start again"));
+}
+async function startAgain(): Promise<void> {
+  if (!confirm("Start again? This clears your picks, plans and pool changes in this demo.")) return;
+  try {
+    await post("/api/restart", {});
+    try { for (const k of Object.keys(localStorage)) if (k.startsWith("rt-deny-")) localStorage.removeItem(k); } catch { /* nothing was stored */ }
+    location.href = "/";
+  } catch (e) { toast(`Could not start again: ${(e as Error).message}`); }
+}
 const RULES: Record<string, string> = { hard_fearless: "Hard Fearless", soft_fearless: "Soft Fearless", standard: "Standard rules" };
 export const ruleName = (name: string) => RULES[name] ?? name.replaceAll("_", " ");
 /** What the rule means for the next games. Empty for a custom rule this does not know. */
@@ -42,7 +55,8 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
     const detail = (body as { detail?: unknown }).detail;
-    throw new Error(typeof detail === "string" ? detail : Array.isArray(detail) ? detail.map((d: { msg?: string }) => d.msg).join("; ") : `HTTP ${res.status}`);
+    const text = typeof detail === "string" ? detail : Array.isArray(detail) ? detail.map((d: { msg?: string }) => d.msg).join("; ") : `HTTP ${res.status}`;
+    throw Object.assign(new Error(text), { status: res.status });
   }
   return body as T;
 }

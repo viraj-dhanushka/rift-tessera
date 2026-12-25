@@ -329,45 +329,27 @@
   "items": [
    {
     "kind": "pick",
-    "champion": "Blitzcrank",
-    "headline": "Pick Blitzcrank yourself: it is ET Support's comfort pick (20/112 games). ET Support is then more likely to run short in Game 5: 70% of simulations, up from 23%",
-    "low_sample": false,
-    "cost": null
-   },
-   {
-    "kind": "pick",
-    "champion": "Rell",
-    "headline": "Pick Rell yourself: it is ET Support's comfort pick (16/112 games). ET Support is then more likely to run short in Game 5: 68% of simulations, up from 23%",
-    "low_sample": false,
-    "cost": null
-   },
-   {
-    "kind": "pick",
-    "champion": "Syndra",
-    "headline": "Pick Syndra yourself: it is ET Mid's comfort pick (17/112 games). ET Mid is then more likely to run short in Game 4: 100% of simulations, up from 46%",
-    "low_sample": false,
-    "cost": null
+    "champion": "Fiora",
+    "headline": "Pick Fiora yourself: it is ET Top's comfort pick (12/112 games), and GO Top can play it (playable). ET Top is then more likely to run short in Game 4: 100% of simulations, up from 56%",
+    "low_sample": false
    },
    {
     "kind": "ban",
     "champion": "Miss Fortune",
     "headline": "Ban Miss Fortune: Ember Tide picked it in 11/28 games in Game 3",
-    "low_sample": false,
-    "cost": null
+    "low_sample": false
    },
    {
     "kind": "ban",
     "champion": "Veigar",
     "headline": "Ban Veigar: Ember Tide picked it in 8/28 games in Game 3",
-    "low_sample": false,
-    "cost": null
+    "low_sample": false
    },
    {
     "kind": "ban",
-    "champion": "Jhin",
-    "headline": "Ban Jhin: Ember Tide picked it in 21/112 games across all games",
-    "low_sample": false,
-    "cost": null
+    "champion": "Blitzcrank",
+    "headline": "Ban Blitzcrank: Ember Tide picked it in 7/28 games in Game 3",
+    "low_sample": false
    }
   ],
   "dropped": [],

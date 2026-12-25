@@ -2,7 +2,7 @@
 
     RIFT_DATA=auto    GRID if data/grid/rift.duckdb exists, else sample (default)
     RIFT_DATA=grid    GRID only; fail if the store is missing
-    RIFT_DATA=sample  generated sample data (use this for the public demo and the tests)
+    RIFT_DATA=sample  generated sample data (the tests use this; the public demo uses RIFT_PUBLIC=1)
 """
 from __future__ import annotations
 
@@ -35,12 +35,13 @@ class Dataset:
     demo_match: str | None = None  # replay this series in the demo; None picks a suitable one
     events: dict[str, str] = field(default_factory=dict, repr=False)  # series id -> event and stage
     history: HistoryRule | None = None  # set for real matches: train only on what came before
+    own_copy: bool = False  # public demo: each visitor has a private copy, and the banner says so
 
     def team(self, name: str) -> Team:
         return next(t for t in self.teams if t.name == name)
 
     def info(self) -> dict[str, Any]:
-        return {"label": self.source, "seed": self.seed, "text": self.text}
+        return {"label": self.source, "seed": self.seed, "text": self.text, **({"own_copy": True} if self.own_copy else {})}
 
 
 def sample_dataset(seed: int = 7) -> Dataset:

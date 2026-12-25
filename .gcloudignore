@@ -1,0 +1,13 @@
+# What "gcloud run deploy --source ." may upload. Everything is left out except what the demo needs,
+# so the licensed GRID data in data/grid/ can never be sent.
+/*
+!/Dockerfile
+!/pyproject.toml
+!/README.md
+!/app/
+!/rifttessera/
+!/mcp_tools/
+app/web/
+**/__pycache__/
+*.pyc
+*.duckdb
