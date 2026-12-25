@@ -99,7 +99,7 @@ def deny_recommendations(series: Series, ruleset: RuleSet, us: str, pools: Mappi
     our_pool = list(pools.get(us, ()))
     min_sample = dna.min_sample if dna else 5
     if not their_pool:
-        notes.append(f"No pool for {them}, so there is nothing to deny. Add one with pool import (F10).")
+        notes.append(f"No pool for {them}, so there is nothing to deny. Add one on the Pools page.")
     if dna is None:
         notes.append(f"No scouting data for {them}: recommendations rest on their pool only.")
 

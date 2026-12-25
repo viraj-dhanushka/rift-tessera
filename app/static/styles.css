@@ -496,3 +496,33 @@ table.bp-table td, table.bp-table th { vertical-align: top; }
   .prep-page .ps-main, .prep-page .sheet { padding: 0; max-width: none; }
   .prep-page .sheet { zoom: var(--fit, 1); }
 }
+
+/* ---------- pools (F10) ---------- */
+.pl-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 12px 0; }
+.pl-players { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(520px, 100%), 1fr)); gap: 14px; align-items: start; }
+.pl-player, .pl-import { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; min-width: 0; }
+.pl-player h2 { margin-bottom: 6px; }
+.pl-player select, .pl-player input { padding: 3px 7px; font-size: 12.5px; }
+.pl-scroll { overflow-x: auto; }
+.pl-rec { white-space: nowrap; }
+.pl-note { width: 40%; overflow-wrap: anywhere; }
+.pl-note input { width: 100%; min-width: 110px; }
+.pl-add { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+.pl-add input { flex: 1 1 130px; min-width: 0; }
+.pl-import { margin-bottom: 14px; border-color: var(--gold); }
+.pl-import h2:focus { outline: none; }
+.pl-import h3 { font-size: 13px; margin: 14px 0 6px; }
+.pl-imp-head { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.pl-map { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 10px; }
+.pl-map select { width: 100%; }
+.pl-issues { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 6px; }
+.pl-issues li { display: flex; justify-content: space-between; align-items: center; gap: 6px 12px; flex-wrap: wrap; padding: 6px 10px; background: var(--surface-2); border-left: 3px solid var(--gold); border-radius: 6px; }
+.pl-issues li.done { border-left-color: var(--teal); }
+.pl-issues li > span { overflow-wrap: anywhere; min-width: 0; }
+.pl-msgs { color: var(--muted); padding-left: 18px; }
+.pl-mode { display: grid; gap: 6px; }
+.pl-mode label { display: flex; gap: 8px; align-items: baseline; }
+.pl-apply { display: flex; gap: 10px; align-items: center; margin: 12px 0; flex-wrap: wrap; }
+.pl-rows { max-height: 320px; overflow-y: auto; margin-top: 8px; }
+.pl-skipped td { color: var(--muted); }
+.pl-unresolved td { color: var(--gold); }

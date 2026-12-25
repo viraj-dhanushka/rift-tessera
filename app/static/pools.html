@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rift Tessera · Pools</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script type="module" src="/static/pools.js"></script>
+</head>
+<body class="pools-page">
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <span class="brand-name">Rift Tessera</span>
+      <nav class="pages" aria-label="Pages">
+        <a href="/">Draft Room</a>
+        <a href="/budget">Series Budget</a>
+        <a href="/scout">Scouting</a>
+        <a href="/pools" aria-current="page">Pools</a>
+        <a href="/prep">Prep Sheet</a>
+      </nav>
+    </div>
+    <div class="topbar-controls">
+      <label class="field inline"><span>Team</span><select id="pl-team"></select></label>
+    </div>
+  </header>
+
+  <div id="source-banner" class="source-banner" role="note"></div>
+
+  <main class="scout">
+    <section class="q-block" aria-labelledby="pl-title">
+      <header class="q-head">
+        <span class="q-tag alt">F10</span>
+        <div>
+          <h1 id="pl-title" class="bp-title">What can each player play?</h1>
+          <p class="muted">The forecast, deny moves, plans and prep sheet all use these pools. Changes are kept until the app restarts, so export a CSV to keep them.</p>
+        </div>
+      </header>
+      <div id="pl-actions" class="pl-actions"></div>
+      <section id="pl-import" class="pl-import" aria-label="Import a spreadsheet" hidden></section>
+      <div id="pl-players" class="pl-players"></div>
+    </section>
+  </main>
+
+  <datalist id="pl-champions"></datalist>
+  <dialog id="dlg" class="dialog"></dialog>
+  <div id="toast" class="toast" role="status" aria-live="assertive" hidden></div>
+</body>
+</html>

@@ -14,6 +14,7 @@ Status: in development. See `docs/PLAN.md` for the plan and `docs/FEATURES.md` f
 - **Live win-probability bar:** an estimate of each side's chances, with a model card showing its accuracy. On sample data it updates as picks and bans are made. On real matches it rests on team strength and the series score, because the draft did not measurably improve predictions.
 - **Pool exhaustion forecast:** in which game each player, on either team, runs out of comfortable picks.
 - **Deny recommendations and champion budget:** Fearless-specific moves, such as picking a champion to remove it from the opponent for the rest of the series.
+- **Pool import and editor:** bring in the pools staff keep in CSV or Excel files, fix unknown names, edit by hand and export.
 - **Prep sheet:** all of the above on one printable page per opponent, to share with players.
 
 Every number shows its sample size and source. Predictions are labelled as estimates.
@@ -44,6 +45,7 @@ Then open http://127.0.0.1:8000. No GRID data, login or API keys are needed; wit
   - Opponent Draft DNA answers Q1.
   - The Fearless Shift Map answers Q2.
   - The pool forecast covers both teams. It can start from the live series' locked games. The Draft Room's "Pool forecast" button opens it that way.
+- **Pools** (`/pools`): imports a CSV or `.xlsx` file, with a screen to match its columns and fix names it does not know. Pools can also be edited by hand, built from match data and exported. Changes last until the app restarts, so export to keep them.
 - **Prep Sheet** (`/prep`): one page per opponent to print or save as a PDF. It puts the scouting, your pinned moves, who runs short and your chosen plan together, with the sample size behind every figure.
 
 Draft Room keys: `/` search, `Enter` place, arrow keys move, `Alt`+`1`–`5` choose the pick's role, `Ctrl/⌘`+`Z` undo, `Ctrl/⌘`+`Shift`+`Z` redo.

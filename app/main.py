@@ -1,5 +1,5 @@
 """Rift Tessera web app: a thin JSON API over the rifttessera library, plus the Draft Room,
-Series Budget, Scouting and Prep Sheet pages.
+Series Budget, Scouting, Pools and Prep Sheet pages.
 
 Run: uvicorn app.main:app --reload   (then open http://127.0.0.1:8000)
 
@@ -13,18 +13,22 @@ import threading
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any, Literal
+from urllib.parse import quote
 
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from rifttessera.data.dataset import Dataset, load_dataset, sample_dataset
+from rifttessera.data.dataset import Dataset, derived_pools, load_dataset, sample_dataset
 from rifttessera.data import sample as sample_module
 from rifttessera.forecast.simulate import run_forecast
 from rifttessera.model.live import live_estimate
 from rifttessera.model.win import WinModel, train as train_win_model
+from rifttessera.pools import importer, tables
+from rifttessera.pools.derive import DEFAULT_RULE, PoolRule
 from rifttessera.prepsheet.sheet import prep_sheet
 from rifttessera.recommend.budget import Budget, BudgetError, Objective, budget_view, check_pick, situation, suggest_picks
 from rifttessera.recommend.deny import deny_recommendations
@@ -33,7 +37,7 @@ from rifttessera.scouting.shift import shift_map
 from rifttessera.scouting.tendencies import draft_dna
 from rifttessera.scouting.view import dna_view, filter_options, forecast_view, make_filter, shift_view
 from rifttessera.series.auditlog import AuditLog
-from rifttessera.series.models import ROLES, MatchRecord, Player, PoolEntry, Side, Team
+from rifttessera.series.models import ROLES, MatchRecord, Player, PoolEntry, Side, Team, Tier
 from rifttessera.series.rules import FEARLESS_MODES, RuleSetError, builtin_ruleset
 from rifttessera.series.service import SeriesError, SeriesNotFound, SeriesService
 from rifttessera.series.view import draft_view, ruleset_view
@@ -50,6 +54,7 @@ class AppState:
         self.data = data or sample_dataset(seed)
         self.service = SeriesService(champions=self.data.champions, log=AuditLog())
         self.pools: dict[str, tuple[PoolEntry, ...]] = dict(self.data.pools)
+        self.pool_undo: dict[str, list[tuple[PoolEntry, ...]]] = {}  # team -> earlier pools, latest last (F10)
         self.us: dict[str, str] = {}
         self.labels: dict[str, str] = {}
         self.forecasts: dict[tuple, dict[str, Any]] = {}
@@ -168,6 +173,11 @@ def index() -> FileResponse:
 @app.get("/budget", include_in_schema=False)
 def budget_page() -> FileResponse:
     return FileResponse(STATIC / "budget.html")
+
+
+@app.get("/pools", include_in_schema=False)
+def pools_page() -> FileResponse:
+    return FileResponse(STATIC / "pools.html")
 
 
 @app.get("/prep", include_in_schema=False)
@@ -512,7 +522,7 @@ def forecast(us: str | None = None, them: str | None = None, series: str | None 
         if fmt not in ("bo1", "bo3", "bo5"):
             raise HTTPException(status_code=422, detail=f"unknown format {fmt!r}")
         pools = dict(state.pools)
-    key = (tuple(t.name for t in teams), rs.name, fmt, seed, runs, threshold,
+    key = (teams, tuple(pools.get(t.name, ()) for t in teams), rs.name, fmt, seed, runs, threshold,
            tuple((g.number, g.actions) for g in played))
     if key not in state.forecasts:
         fc = run_forecast(teams, pools, rs, fmt, seed=seed, n_sims=runs, threshold=threshold, played=played)
@@ -571,6 +581,238 @@ def _deny(series_id: str, us: str | None, seed: int = 1, runs: int = 400, flt: F
 def _rec(x) -> dict[str, Any]:
     return {"kind": x.kind, "champion": x.champion, "score": x.score, "headline": x.headline,
             "evidence": list(x.evidence), "low_sample": x.low_sample}
+
+
+# ----- pool import and editor (F10) -----
+
+def _pool_teams() -> dict[str, Team]:
+    """Every team that can have a pool: those in the data, then any typed in for a series."""
+    teams = {t.name: t for t in state.data.teams}
+    for s in state.service.all():
+        for t in (s.team_a, s.team_b):
+            teams.setdefault(t.name, t)
+    return teams
+
+
+def _pool_team(name: str) -> Team:
+    team = _pool_teams().get(name)
+    if team is None:
+        raise HTTPException(status_code=404, detail=f"no team called {name!r}")
+    return team
+
+
+def _set_pool(team: Team, entries: tuple[PoolEntry, ...]) -> None:
+    before = state.pools.get(team.name, ())
+    if importer.ordered(entries, team) == importer.ordered(before, team):
+        return
+    state.pool_undo[team.name] = [*state.pool_undo.get(team.name, []), before][-20:]
+    _store_pool(team.name, entries)
+
+
+def _store_pool(name: str, entries: tuple[PoolEntry, ...]) -> None:
+    if entries:
+        state.pools[name] = entries
+    else:
+        state.pools.pop(name, None)  # "no pool", which the other pages already say
+
+
+def _entry_view(e: PoolEntry) -> dict[str, Any]:
+    # A win rate never travels without its games.
+    return {"champion": e.champion, "tier": e.tier.value, "games": e.games,
+            "win_rate": e.win_rate if e.games else None, "note": e.note, "source": e.source}
+
+
+def _pool_view(team: Team) -> dict[str, Any]:
+    entries = importer.ordered(state.pools.get(team.name, ()), team)
+    return {
+        "team": team.name,
+        "players": [{"player": p.name, "role": p.role, "entries": [_entry_view(e) for e in entries if e.player == p.name]}
+                    for p in team.players],
+        "sources": sorted({e.source for e in entries}), "entries": len(entries),
+        "can_undo": bool(state.pool_undo.get(team.name)),
+        "can_reset": entries != importer.ordered(state.data.pools.get(team.name, ()), team),
+        "in_data": team.name in {t.name for t in state.data.teams},
+    }
+
+
+@app.get("/api/pools")
+def pools_view(team: str | None = None) -> dict[str, Any]:
+    with state.lock:
+        teams = _pool_teams()
+        name = team or state.us.get(DEMO_ID) or state.data.demo_teams[0]
+        return {**_pool_view(_pool_team(name)), "teams": [{"name": n, "has_pool": n in state.pools} for n in teams],
+                "champions": sorted(state.service.champions.names), "limits": tables.LIMITS,
+                "derive": {"window": DEFAULT_RULE.window, "comfort_min": DEFAULT_RULE.comfort_min,
+                           "playable_min": DEFAULT_RULE.playable_min},
+                "data_source": state.data.info()}
+
+
+class PoolEdit(BaseModel):
+    team: str
+    player: str
+    champion: str = Field(max_length=60)
+    tier: Tier | None = None  # None leaves the tier or note as it is
+    note: str | None = Field(default=None, max_length=tables.MAX_CELL)
+    new: bool = False  # adding: refuse if the player already has the champion
+
+
+@app.post("/api/pools/entry")
+def pool_entry(body: PoolEdit) -> dict[str, Any]:
+    with state.lock:
+        team = _pool_team(body.team)
+        if body.player not in {p.name for p in team.players}:
+            raise HTTPException(status_code=404, detail=f"{body.player!r} is not on {team.name}'s roster")
+        champion = state.service.champions.match(body.champion)
+        if champion is None:
+            near = importer.suggest(body.champion, state.service.champions)
+            raise HTTPException(status_code=409, detail=f"{body.champion!r} is not in the champion list." +
+                                (f" Did you mean {' or '.join(near)}?" if near else ""))
+        current = state.pools.get(team.name, ())
+        was = next((e for e in current if (e.player, e.champion) == (body.player, champion)), None)
+        if was and body.new:
+            raise HTTPException(status_code=409, detail=f"{body.player} already has {champion} ({was.tier.value}).")
+        if was is None and not body.new:
+            raise HTTPException(status_code=404, detail=f"{body.player} has no {champion} in their pool")
+        tier = body.tier or (was.tier if was else None)
+        if tier is None:
+            raise HTTPException(status_code=422, detail="Choose a tier.")
+        note = body.note.strip() if body.note is not None else was.note if was else ""
+        if was and (was.tier, was.note) == (tier, note):
+            return _pool_view(team)
+        e = (replace(was, tier=tier, note=note, source="manual") if was
+             else PoolEntry(body.player, champion, tier, note=note))
+        rest = [x for x in current if x is not was]
+        _set_pool(team, importer.ordered([*rest, e], team))
+        return _pool_view(team)
+
+
+class PoolRemove(BaseModel):
+    team: str
+    player: str
+    champion: str
+
+
+@app.post("/api/pools/remove")
+def pool_remove(body: PoolRemove) -> dict[str, Any]:
+    with state.lock:
+        team = _pool_team(body.team)
+        current = state.pools.get(team.name, ())
+        rest = tuple(e for e in current if (e.player, e.champion) != (body.player, body.champion))
+        if len(rest) == len(current):
+            raise HTTPException(status_code=404, detail=f"{body.player} has no {body.champion} in their pool")
+        _set_pool(team, rest)
+        return _pool_view(team)
+
+
+class PoolTeam(BaseModel):
+    team: str
+
+
+@app.post("/api/pools/undo")
+def pool_undo(body: PoolTeam) -> dict[str, Any]:
+    with state.lock:
+        team = _pool_team(body.team)
+        earlier = state.pool_undo.get(team.name)
+        if not earlier:
+            raise HTTPException(status_code=409, detail=f"There is no pool change to undo for {team.name}.")
+        _store_pool(team.name, earlier.pop())
+        return _pool_view(team)
+
+
+@app.post("/api/pools/reset")
+def pool_reset(body: PoolTeam) -> dict[str, Any]:
+    """Back to the pool that came with the data (none, for a team typed in by hand). This can be undone."""
+    with state.lock:
+        team = _pool_team(body.team)
+        _set_pool(team, state.data.pools.get(team.name, ()))
+        return _pool_view(team)
+
+
+class PoolDerive(PoolTeam):
+    window: int = Field(default=DEFAULT_RULE.window, ge=5, le=200)
+
+
+@app.post("/api/pools/derive")
+def pool_derive(body: PoolDerive) -> dict[str, Any]:
+    """Replace the pools of players who have games in the match data with what they played."""
+    with state.lock:
+        team = _pool_team(body.team)
+        rule = PoolRule(window=body.window)
+        new = derived_pools(state.data.matches, (team,), rule)[team.name]
+        if not new:
+            raise HTTPException(status_code=409, detail=f"No games of {team.name}'s players in the match data.")
+        before = state.pools.get(team.name, ())
+        _set_pool(team, importer.merge_entries(before, new, "replace", team))
+        found = {e.player for e in new}
+        return {**_pool_view(team), "rule": str(rule), "changes": importer.changes(before, state.pools.get(team.name, ())),
+                "no_games": [p.name for p in team.players if p.name not in found]}
+
+
+@app.get("/api/pools/export.csv")
+def pool_export(team: str) -> Response:
+    with state.lock:
+        t = _pool_team(team)
+        text = importer.export_csv(state.pools.get(t.name, ()), t)
+    return Response("\ufeff" + text, media_type="text/csv; charset=utf-8", headers={  # the mark tells Excel it is UTF-8
+        "Content-Disposition": f"attachment; filename=\"pool.csv\"; filename*=UTF-8''{quote(f'{t.name} pool.csv', safe='')}"})
+
+
+@app.post("/api/pools/read")
+async def pool_read(request: Request, filename: str = Query(max_length=255), sheet: str | None = None) -> dict[str, Any]:
+    """Read an uploaded CSV or .xlsx (the request body) into rows, with a guess at the layout. Nothing is stored."""
+    data = bytearray()
+    try:
+        async for chunk in request.stream():  # stop reading as soon as the limit is passed
+            data += chunk
+            tables.check_size(len(data))
+        t = await run_in_threadpool(tables.read_table, filename, bytes(data), sheet)
+    except tables.TableError as e:
+        raise HTTPException(status_code=413 if isinstance(e, tables.TooLarge) else 422, detail=str(e)) from None
+    header = importer.guess_header(t.rows, state.service.champions)
+    return {"rows": t.rows, "sheets": t.sheets, "sheet": t.sheet, "notes": t.notes, "header": header,
+            "mapping": importer.guess_mapping(t.rows[header - 1]) if header else {},
+            "mappings": [importer.guess_mapping(r) for r in t.rows[:20]]}  # for each row the user may pick as the header
+
+
+Cell = Annotated[str, Field(max_length=tables.MAX_CELL + 1)]  # an exported cell can have an apostrophe added
+
+
+class PoolImport(BaseModel):
+    team: str
+    rows: list[Annotated[list[Cell], Field(max_length=tables.MAX_COLS)]] = Field(max_length=tables.MAX_ROWS)
+    header: int = Field(default=0, ge=0, le=tables.MAX_ROWS)
+    mapping: dict[Literal[importer.FIELDS], Annotated[int, Field(ge=0, lt=tables.MAX_COLS)]]
+    fixes: dict[Literal["champion", "player", "tier"], dict[str, str]] = {}
+    mode: Literal[importer.MODES] = "merge"
+    apply: bool = False
+
+
+@app.post("/api/pools/import")
+def pool_import(body: PoolImport) -> dict[str, Any]:
+    """Check an import, and apply it if asked. It is refused while any value is still unresolved."""
+    with state.lock:
+        team = _pool_team(body.team)
+        try:
+            p = importer.preview_import(body.rows, body.header, body.mapping, team, state.service.champions, body.fixes)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from None
+        before = state.pools.get(team.name, ())
+        after = importer.merge_entries(before, p.entries, body.mode, team)
+        out = {
+            "issues": [{"field": i.field, "value": i.value, "rows": i.rows, "options": i.options, "text": i.text, "fix": i.fix}
+                       for i in p.issues],
+            "open_issues": p.open_issues, "ready": len(p.entries), "changes": importer.changes(before, after),
+            "rows": [{"row": r.row, "player": r.player, "champion": r.champion, "status": r.status, "messages": r.messages,
+                      "entry": {"player": r.entry.player, **_entry_view(r.entry)} if r.entry else None} for r in p.rows],
+            "applied": False}
+        if body.apply:
+            if p.open_issues:
+                raise HTTPException(status_code=409, detail=f"{p.open_issues} value(s) still need an answer.")
+            if not p.entries:
+                raise HTTPException(status_code=409, detail="There is nothing to import.")
+            _set_pool(team, after)
+            out.update(applied=True, pool=_pool_view(team))
+        return out
 
 
 # ----- prep sheet (F11) -----

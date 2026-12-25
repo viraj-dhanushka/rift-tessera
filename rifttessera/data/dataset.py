@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from rifttessera.model.win import HistoryRule
-from rifttessera.pools.derive import derive_entries
+from rifttessera.pools.derive import DEFAULT_RULE, PoolRule, derive_entries
 from rifttessera.series.models import ROLES, MatchRecord, Player, PoolEntry, Team
 
 from . import sample
@@ -68,14 +68,15 @@ def current_teams(matches: tuple[MatchRecord, ...]) -> tuple[Team, ...]:
     return tuple(out)
 
 
-def derived_pools(matches: tuple[MatchRecord, ...], teams: tuple[Team, ...]) -> dict[str, tuple[PoolEntry, ...]]:
+def derived_pools(matches: tuple[MatchRecord, ...], teams: tuple[Team, ...],
+                  rule: PoolRule = DEFAULT_RULE) -> dict[str, tuple[PoolEntry, ...]]:
     """Pools for each current lineup from every game its players played, for any team."""
     picks: dict[str, list[tuple[str, bool]]] = defaultdict(list)
     for m in matches:
         for g in m.games:
             for a in g.picks():
                 picks[a.player].append((a.champion, g.team_on(a.side) == g.winner))
-    return {t.name: tuple(e for p in t.players for e in derive_entries(p.name, picks[p.name])) for t in teams}
+    return {t.name: tuple(e for p in t.players for e in derive_entries(p.name, picks[p.name], rule)) for t in teams}
 
 
 def grid_dataset(path: Path | None = None) -> Dataset:

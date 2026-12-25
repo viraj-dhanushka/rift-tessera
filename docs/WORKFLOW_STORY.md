@@ -52,3 +52,17 @@ One entry per delegated task: what was asked, what the agent got wrong, how it w
 - Two figures for the same player disagreed (short in 50% and 87% of runs). Both were right: one ignores the plan and one follows it. Each is now labelled.
 
 **Result:** one page with every figure sourced. All 12 print cases tried fit on one page of A4 or Letter.
+
+## 25 Dec 2026: pool import and editor, F10 (Claude Code)
+
+**Asked:** build the pool import and editor.
+
+**What went wrong, and the fix**
+
+- The first version passed its own tests, but two review passes by separate agents still found about 30 problems. Each was reproduced before it was fixed.
+- A crafted Excel file of a few KB could use up the server's memory. Cell length, compression type and element count are now checked first.
+- A player name merged over several rows counted only for the first row, and a "Win" column of win counts was read as a win rate. Both were found by thinking about real spreadsheets, not the happy path.
+- On the page, two quick edits could undo each other and a half-typed note could vanish. Edits are now queued and send only the field that changed.
+- The forecast kept showing its old result after a pool changed, because its cache did not include the pools.
+
+**Result:** pools can be imported, fixed, edited and exported. Every team's real pool exports and imports back unchanged.

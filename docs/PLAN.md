@@ -33,7 +33,7 @@ PyCharm (backend, tests, debugger), WebStorm (front end), DataSpell (GRID explor
 
 ## Progress (25 Dec 2026)
 
-Built and tested (123 tests, `pytest`):
+Built and tested (175 tests, `pytest`):
 - F3 core: rule sets as data (`rifttessera/series/rulesets/`), hard/soft/standard locks, `SeriesService` (start game, place in rule-set order, undo/redo, lock, reopen with reason, conflicts, plan-mode branches), champion grid status.
 - F3 Draft Room web UI (`uvicorn app.main:app`):
   - FastAPI JSON API (`app/main.py`) over a library view model (`rifttessera/series/view.py`). The web layer has no draft logic.
@@ -78,6 +78,13 @@ Built and tested (123 tests, `pytest`):
   - Picks can be changed by hand. Champions that are locked, banned or already planned are refused with the reason, and a plan that stops working is flagged.
   - The weights are planning weights, not win chances: on GRID data comfort picks did not measurably predict wins.
   - A plan is a snapshot. It does not follow the live series after it is made.
+- F10 Pool Import and Editor (`rifttessera/pools/`, `/api/pools`, page `/pools`):
+  - Reads CSV and `.xlsx` with the standard library. Only cell values are read; macros are never opened. Limits (1 MB, 2,000 rows, 40 columns) are named when a file is refused.
+  - Finds the separator, header row and columns, and lets the user change the sheet, header and columns. Names merged over several rows count for each row.
+  - A champion, player or tier it does not know is listed with its row numbers and suggestions. The import waits until each has an answer or is left out. Rows left out, and why, are shown.
+  - Import can add and update, or replace the pools of the players in the file. A win rate without its number of games is left out, and says so.
+  - Pools can be edited by hand, built from the last N games (labelled "derived"), undone, reset, and exported to CSV that imports back unchanged.
+  - Pools are kept in memory, like the rest of the app, so they last until it restarts.
 - F11 Prep Sheet (`rifttessera/prepsheet/sheet.py`, `/api/series/{id}/prep`, page `/prep`):
   - One printable page per opponent: top 5 tendencies, picks by game number, Fearless shifts, pinned moves, targets and risks, and the chosen plan with each player's planned pool.
   - Every rate shows its count and total, and every estimate its runs and seed. The footer states the build date, patches, scouting dates, rule set, seeds and win model version.
@@ -95,7 +102,7 @@ Built and tested (123 tests, `pytest`):
 - `python -m rifttessera.brief "<team>"` prints a text brief from sample data.
 
 Not built yet:
-- Features: F10 pool import, F8, F9, F13, and style drift in F2 (needs a composition tag file).
+- Features: F8, F9, F13, and style drift in F2 (needs a composition tag file).
 - Submission: Air setup, Qodana, deployment, write-ups, video.
 
 ## Demo (3 min)
