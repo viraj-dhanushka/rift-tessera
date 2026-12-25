@@ -11,7 +11,10 @@ profile:
   name: qodana.recommended
 
 # Install the dependencies, so Qodana can follow imports and types.
-bootstrap: pip install --quiet -e .
+bootstrap: |
+  { id; which -a python python3 pip; python -V; echo HOME=$HOME; ls -ld /opt/miniconda3/lib/python3.12/site-packages; } > /data/results/diag.txt 2>&1
+  pip install -e . >> /data/results/diag.txt 2>&1
+  { python -c "import fastapi, duckdb, pydantic, pytest; print(fastapi.__file__, duckdb.__file__)"; python -m site; env | grep -i "python\|conda\|qodana" | grep -vi token; } >> /data/results/diag.txt 2>&1
 
 # The gate: one problem is enough to fail the check.
 failThreshold: 0

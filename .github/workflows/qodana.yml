@@ -60,8 +60,66 @@ jobs:
                   print(f"::notice title=FINDINGS-{i // 40}::" + esc("\n".join(rows[i:i + 40])))
           else:
               print("::notice title=NO-SARIF::" + esc("\n".join(str(p) for p in root.rglob("*"))[:3000] or "empty"))
-          for log in sorted(root.glob("log/**/*.log")):
-              text = log.read_text(errors="replace")
-              if "bootstrap" in log.name.lower() or "idea" in log.name.lower():
-                  print("====", log.name, len(text)); print(text[-3000:])
+          def note(title, text, size=3800, parts=6):
+              text = text or "(empty)"
+              for n in range(0, min(len(text), size * parts), size):
+                  print(f"::notice title={title}-{n // size}::" + esc(text[n:n + size]))
+          note("DIAG", (root / "diag.txt").read_text() if (root / "diag.txt").exists() else "no diag.txt", parts=2)
+          if sarif.exists():
+              props = run.get("properties", {})
+              san = props.get("qodana.sanity.results", [])
+              lines = [f"{r['ruleId']}|{(r.get('locations') or [{}])[0].get('physicalLocation', {}).get('artifactLocation', {}).get('uri')}:{(r.get('locations') or [{}])[0].get('physicalLocation', {}).get('region', {}).get('startLine')}|{r['message']['text'][:110]}" for r in san]
+              note("SANITY", f"keys {sorted(props)}; {len(san)} sanity results\n" + "\n".join(lines[:60]), parts=2)
+          files = [str(p.relative_to(root)) for p in root.rglob("*") if p.is_file() and "report/" not in str(p)]
+          note("FILES", "\n".join(sorted(files)[:90]), parts=1)
+          import re
+          for log in root.rglob("idea.log"):
+              hits = [l[:260] for l in log.read_text(errors="replace").splitlines() if re.search(r"(?i)(interpreter|python ?sdk|sdk |miniconda|site-packages|unresolved|sanity)", l)]
+              note("IDEALOG", f"{log.name} {len(hits)} lines\n" + "\n".join(hits[:45]), parts=3)
+          for p in sorted(root.rglob("projectStructure/*"))[:6]:
+              note("STRUCT-" + p.name, p.read_text(errors="replace")[:3000], parts=1)
+          PY
+
+  # TEST BRANCH ONLY: plant a problem and check that the gate catches it, scanning only what changed (as on a pull request).
+  gate-check:
+    name: Gate check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Plant a problem
+        id: plant
+        run: |
+          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          printf 'import os\n\n\ndef broken() -> int:\n    return undefined_name\n' > rifttessera/planted_problem.py
+          git config user.name test && git config user.email test@example.com
+          git add rifttessera/planted_problem.py && git commit -qm "Plant a problem"
+      - name: Qodana scan
+        id: scan
+        continue-on-error: true
+        uses: JetBrains/qodana-action@190c8a80ad0bd07a33eab63aa7f0c2f36ce6c623 # v2026.3.4
+        with:
+          args: --commit ${{ steps.plant.outputs.base }}
+          pr-mode: false
+          use-annotations: false
+          use-caches: false
+      - name: The gate must have failed because of the planted file
+        env:
+          RESULTS: ${{ runner.temp }}/qodana/results
+          OUTCOME: ${{ steps.scan.outcome }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+          run = json.loads((pathlib.Path(os.environ["RESULTS"]) / "qodana.sarif.json").read_text())["runs"][0]
+          rows = [f"{r['ruleId']}|{r['locations'][0]['physicalLocation']['artifactLocation']['uri']}|{r['message']['text'][:90]}" for r in run["results"]]
+          new = [r for r in rows if "planted_problem.py" in r]
+          inv = run.get("invocations", [{}])[0]
+          text = f"outcome {os.environ['OUTCOME']}; {len(rows)} reported, {len(new)} in the planted file; exitCode {inv.get('exitCode')} {inv.get('exitCodeDescription', '')}; " + "; ".join(rows[:12])
+          print("::notice title=GATE-CHECK::" + text.replace("%", "%25").replace("\n", " "))
+          assert os.environ["OUTCOME"] == "failure" and new, text
           PY
