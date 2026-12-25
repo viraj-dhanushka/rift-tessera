@@ -1,134 +1,32 @@
-# TEST BRANCH ONLY: try ways of giving Qodana the project's libraries.
+# JetBrains Qodana checks the Python code on every push to main and every pull request.
+# The rules and the pass mark are in qodana.yaml.
 name: Qodana
+
 on:
   push:
-    branches: [qodana-setup]
+    branches: [main, qodana-setup] # TEST BRANCH ONLY
+  pull_request:
+  workflow_dispatch:
+
 permissions:
   contents: read
+  checks: write # mark problems on the lines they are in
+  pull-requests: write # post a summary on pull requests
+
 jobs:
-  try:
-    name: ${{ matrix.name }}
+  qodana:
+    name: Qodana
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: strict-real-code
-            bootstrap: "[ -d .venv ] || python -m venv .venv; .venv/bin/pip install --quiet -e ."
-            checks: "  inspections:\n    - inspection: PyUnresolvedReferencesInspection\n      enabled: true\n    - inspection: PyArgumentListInspection\n      enabled: true\n    - inspection: PyTypeCheckerInspection\n      enabled: true\n    - inspection: PyDataclassInspection\n      enabled: true\n"
-          - name: strict-planted
-            bootstrap: "[ -d .venv ] || python -m venv .venv; .venv/bin/pip install --quiet -e ."
-            checks: "  inspections:\n    - inspection: PyUnresolvedReferencesInspection\n      enabled: true\n    - inspection: PyArgumentListInspection\n      enabled: true\n    - inspection: PyTypeCheckerInspection\n      enabled: true\n    - inspection: PyDataclassInspection\n      enabled: true\n"
-            plant: "yes"
-          - name: strict-planted-pull-request
-            bootstrap: "[ -d .venv ] || python -m venv .venv; .venv/bin/pip install --quiet -e ."
-            checks: "  inspections:\n    - inspection: PyUnresolvedReferencesInspection\n      enabled: true\n    - inspection: PyArgumentListInspection\n      enabled: true\n    - inspection: PyTypeCheckerInspection\n      enabled: true\n    - inspection: PyDataclassInspection\n      enabled: true\n"
-            plant: "yes"
-            since: "yes"
-          - name: strict-broken-install
-            bootstrap: pip install --quiet -e .
-            checks: "  inspections:\n    - inspection: PyUnresolvedReferencesInspection\n      enabled: true\n    - inspection: PyArgumentListInspection\n      enabled: true\n    - inspection: PyTypeCheckerInspection\n      enabled: true\n    - inspection: PyDataclassInspection\n      enabled: true\n"
-          - name: strict-broken-install-sanity-off
-            bootstrap: pip install --quiet -e .
-            checks: "  inspections:\n    - inspection: PyUnresolvedReferencesInspection\n      enabled: true\n    - inspection: PyArgumentListInspection\n      enabled: true\n    - inspection: PyTypeCheckerInspection\n      enabled: true\n    - inspection: PyDataclassInspection\n      enabled: true\n"
-            extra: "disableSanityInspections: true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }} # empty on a push: the pushed commit is used
+          fetch-depth: 0 # a pull request is compared with main, which needs the history
           persist-credentials: false
-      - name: Use this variant's install step
-        env:
-          BOOTSTRAP: ${{ matrix.bootstrap }}
-          EXTRA: ${{ matrix.extra }}
-          CHECKS: ${{ matrix.checks }}
-          PLANT: ${{ matrix.plant }}
-        id: prep
-        run: |
-          git config user.name test && git config user.email test@example.com
-          python3 - <<'PY'
-          import os, re, pathlib
-          p = pathlib.Path("qodana.yaml"); t = p.read_text()
-          new = "bootstrap: |\n  { ls -la /data/project; ls /data/project/.venv/bin; } > /data/results/diag.txt 2>&1\n  { " + os.environ["BOOTSTRAP"] + "; } >> /data/results/diag.txt 2>&1\n  { git status --short; which -a python; } >> /data/results/diag.txt 2>&1\n"
-          t, n = re.subn(r"(?m)^bootstrap:.*\n(?:[ ]{2}.*\n)*", lambda m: new, t); assert n == 1
-          old = "  name: qodana.recommended\n"; assert t.count(old) == 1
-          t = t.replace(old, old + os.environ["CHECKS"])
-          p.write_text(t + "\n" + os.environ["EXTRA"] + "\n")
-          PY
-          cat qodana.yaml && git commit -qam "Use this variant"
-          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          if [ "$PLANT" = yes ]; then
-            cat > rifttessera/planted_problem.py <<'PLANTED'
-          import os
 
-          from fastapi import NoSuchThing
-
-          from rifttessera.series.rules import builtin_ruleset, no_such_rule
-
-
-          def broken() -> int:
-              builtin_ruleset("hard_fearless", "one argument too many")
-              return undefined_name + NoSuchThing
-
-
-          def wrong_type() -> int:
-              return builtin_ruleset(5).no_such_attribute
-          PLANTED
-            git add rifttessera/planted_problem.py && git commit -qm "Plant problems"
-          fi
-      - name: Qodana scan
-        continue-on-error: true
-        uses: JetBrains/qodana-action@190c8a80ad0bd07a33eab63aa7f0c2f36ce6c623 # v2026.3.4
+      - uses: JetBrains/qodana-action@190c8a80ad0bd07a33eab63aa7f0c2f36ce6c623 # v2026.3.4
         with:
-          args: ${{ matrix.since && format('--commit,{0}', steps.prep.outputs.base) || matrix.args }}
-          use-annotations: false
-          pr-mode: false
-          cache-default-branch-only: true
-      - name: Findings
-        if: always()
+          upload-result: true # keep the full report with the run
         env:
-          RESULTS: ${{ runner.temp }}/qodana/results
-        run: |
-          python3 - <<'PY'
-          import json, os, pathlib
-          root = pathlib.Path(os.environ["RESULTS"])
-          esc = lambda s: s.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
-          run = json.loads((root / "qodana.sarif.json").read_text())["runs"][0]
-          def rows(rs):
-              out = []
-              for r in rs:
-                  loc = (r.get("locations") or [{}])[0].get("physicalLocation", {})
-                  out.append("|".join([r["ruleId"].replace("Inspection", ""), r.get("properties", {}).get("qodanaSeverity", r.get("level", "")), loc.get("artifactLocation", {}).get("uri", "-") + ":" + str(loc.get("region", {}).get("startLine", 0)), r["message"].get("text", "")[:150]]))
-              return sorted(out)
-          found, sanity = rows(run.get("results", [])), rows(run["properties"].get("qodana.sanity.results", []))
-          inv = run.get("invocations", [{}])[0]
-          notes = [n["message"]["text"][:200] for n in inv.get("toolExecutionNotifications", [])]
-          head = f"{len(found)} findings, {len(sanity)} sanity; exit {inv.get('exitCode')}; notes {notes}"
-          print("::notice title=HEAD::" + esc(head))
-          for i in range(0, len(found), 30):
-              print(f"::notice title=FOUND-{i // 30:02d}::" + esc("\n".join(found[i:i + 30])))
-          if sanity:
-              print("::notice title=SANITY::" + esc("\n".join(sanity[:30])))
-          PY
-      - name: Diagnostics
-        if: always()
-        env:
-          RESULTS: ${{ runner.temp }}/qodana/results
-        run: |
-          python3 - <<'PY'
-          import os, pathlib, re
-          root = pathlib.Path(os.environ["RESULTS"])
-          esc = lambda s: s.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
-          print("::notice title=DIAG::" + esc((root / "diag.txt").read_text()[:3800]))
-          sdk = root / "projectStructure" / "SDKs.json"
-          print("::notice title=SDKS::" + esc(sdk.read_text()[:3000] if sdk.exists() else "none"))
-          prof = (root / "log" / "effective.profile.xml")
-          text = prof.read_text(errors="replace") if prof.exists() else ""
-          tools = re.findall(r'<inspection_tool class="(Py\w+|RegExp\w+|Toml\w+)"([^>]*)>', text)
-          on = [c.replace("Inspection", "") + ":" + (re.search(r'level="([^"]+)"', a) or ["", "?"])[1] for c, a in tools if 'enabled="true"' in a]
-          off = [c.replace("Inspection", "") for c, a in tools if 'enabled="true"' not in a]
-          print("::notice title=EXTRA-PROFILE::" + esc(f"{len(text)} chars; on {len(on)}: {' '.join(on)[:2600]} || off {len(off)}: {' '.join(off)[:900]}"))
-          pep = "\n".join(l[:260] for l in (root / "log" / "idea.log").read_text(errors="replace").splitlines() if re.search(r"(?i)pep ?8|pycodestyle|license|pyproject.toml", l))
-          print("::notice title=EXTRA-PEP8::" + esc(pep[:2500] or "no mention"))
-          PY
+          QODANA_TOKEN: ${{ secrets.QODANA_TOKEN }} # optional: also sends the report to Qodana Cloud

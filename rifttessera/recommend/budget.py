@@ -129,7 +129,7 @@ def situation(series: Series, ruleset: RuleSet, us: str) -> Situation:
             elif a.phase is Phase.BAN and ruleset.require("bans_carry_over"):
                 later.add(a.champion)
             if a.phase is Phase.PICK and team == us:
-                player = a.player or (roster.player_for(a.role).name if a.role and roster.player_for(a.role) else None)
+                player = a.player or roster.player_name(a.role)
                 if player:
                     made[player] = a.champion
     return Situation(series, ruleset, us, series.opponent_of(us), start, last, made, gone,
@@ -149,7 +149,7 @@ def _forecast(sit: Situation, pools: Mapping[str, Sequence[PoolEntry]], seed: in
             for other in s.team_names if hard else (t,):
                 extra[other] |= own
             for a in game.picks(t):
-                p = a.player or (s.team(t).player_for(a.role).name if a.role and s.team(t).player_for(a.role) else None)
+                p = a.player or s.team(t).player_name(a.role)
                 if p:
                     already[t].add(p)
     return run_forecast((s.team(sit.us), s.team(sit.them)), pools, sit.ruleset, s.format, seed=seed, n_sims=runs,

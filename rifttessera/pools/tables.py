@@ -14,6 +14,7 @@ import zipfile
 from collections import Counter
 from dataclasses import dataclass
 from datetime import date, timedelta
+from typing import Any
 from xml.parsers import expat
 
 MAX_BYTES = 1024 * 1024            # of the uploaded file
@@ -286,7 +287,7 @@ def _date_styles(z: zipfile.ZipFile) -> set[int]:
 def _sheet_rows(xml: bytes, shared: list[str], date_styles: set[int], epoch: date) -> list[list[str]]:
     cells: dict[int, dict[int, str]] = {}
     merges: list[tuple[int, int, int]] = []  # column, first row, last row
-    at = {"row": 0, "col": -1, "type": "", "style": "", "read": False}
+    at: dict[str, Any] = {"row": 0, "col": -1, "type": "", "style": "", "read": False}
     buf: list[str] = []
 
     def start(tag, a):

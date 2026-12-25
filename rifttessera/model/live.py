@@ -34,8 +34,9 @@ def live_estimate(model: WinModel | None, series: Series, game: Game | None, ste
     before = [g.winner for g in series.games if g.number < game.number]
     score = (before.count(game.blue), before.count(game.red))
     now = model.estimate(game.actions, blue, red, ctx, score)
+    candidates: dict[str, Any] = {}
     out = {"available": True, **_estimate_dict(now), "blue_team": game.blue, "red_team": game.red,
-           "winner": game.winner, "steps_done": len(game.actions), "uses_draft": model.uses_draft, "candidates": {}}
+           "winner": game.winner, "steps_done": len(game.actions), "uses_draft": model.uses_draft, "candidates": candidates}
     if step is None or not model.uses_draft:  # no per-champion change to show if the draft is not in the model
         return out
     phase, side = step
@@ -43,9 +44,9 @@ def live_estimate(model: WinModel | None, series: Series, game: Game | None, ste
     sign = 1 if side is Side.BLUE else -1
     for name in placeable:
         role = auto_role(champions.roles.get(name, ()), open_roles) if phase is Phase.PICK else None
-        player = acting.player_for(role).name if role and acting.player_for(role) else None
+        player = acting.player_name(role)
         action = DraftAction(phase, side, name, role, player)
         after = model.estimate(game.actions + (action,), blue, red, ctx, score)
-        out["candidates"][name] = {"p_blue": after.p_blue, "role": role,
-                                   "points_for_acting": round(sign * 100 * (after.p_blue - now.p_blue), 2)}
+        candidates[name] = {"p_blue": after.p_blue, "role": role,
+                            "points_for_acting": round(sign * 100 * (after.p_blue - now.p_blue), 2)}
     return out

@@ -94,7 +94,7 @@ def side_values(actions: Sequence[DraftAction], blue: Team, red: Team, ctx: Cont
             if a.phase is Phase.BAN:
                 out["denied"][i] += a.champion in opp_comfort
                 continue
-            player = a.player or (t.player_for(a.role).name if a.role and t.player_for(a.role) else None)
+            player = a.player or t.player_name(a.role)
             tier = ctx.tiers.get((player, a.champion)) if player else None
             if tier is Tier.COMFORT:
                 out["comfort"][i] += 1

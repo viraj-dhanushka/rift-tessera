@@ -65,18 +65,12 @@ def read_envelopes(path: Path) -> Iterator[dict[str, Any]]:
 def summarise_sessions(envelopes: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     """One summary per feed session: its final full state, and each player's early positions."""
     sessions: list[dict[str, Any]] = []
-    cur: dict[str, Any] | None = None
-
-    def new() -> dict[str, Any]:
-        s = {"final": None, "started": {}, "pos": defaultdict(list)}
-        sessions.append(s)
-        return s
-
     for env in envelopes:
         now = _seconds(env["occurredAt"])
         for e in env["events"]:
-            if cur is None or e["type"] == "grid-started-feed":
-                cur = new()
+            if not sessions or e["type"] == "grid-started-feed":
+                sessions.append({"final": None, "started": {}, "pos": defaultdict(list)})
+            cur = sessions[-1]
             if e["type"] == "series-started-game":
                 cur["started"][e["target"]["id"]] = now
             state = e.get("seriesState") or {}

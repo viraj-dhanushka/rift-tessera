@@ -154,7 +154,7 @@ def preview_import(rows: Sequence[Sequence[str]], header: int, mapping: Mapping[
                    champions: ChampionList, fixes: Mapping[str, Mapping[str, str]] | None = None) -> Preview:
     """What an import would do. `header` is the header's row number (0: none); rows up to it are not data.
     `fixes` is field -> typed value -> what it means (or SKIP)."""
-    fixes = fixes or {}
+    given = fixes or {}
     if "champion" not in mapping:
         raise ValueError("Choose the column that holds the champion.")
     if "player" not in mapping and "role" not in mapping:
@@ -170,7 +170,7 @@ def preview_import(rows: Sequence[Sequence[str]], header: int, mapping: Mapping[
         """Record the unknown value; return the user's answer if there is a valid one."""
         valid = {"champion": lambda v: v in champions, "player": lambda v: v in roster,
                  "tier": lambda v: tier_of(v) is not None}[field]
-        answer = fixes.get(field, {}).get(value)
+        answer = given.get(field, {}).get(value)
         answer = answer if answer == SKIP or (answer is not None and valid(answer)) else None
         it = issues.setdefault((field, value), {"rows": [], "options": [], "text": text, "fix": answer})
         it["rows"].append(number)
@@ -182,7 +182,7 @@ def preview_import(rows: Sequence[Sequence[str]], header: int, mapping: Mapping[
             continue
         raw = {f: _cell(row, mapping, f) for f in FIELDS}
         role = role_of(raw["role"])
-        at_role = team.player_for(role).name if role and team.player_for(role) else None
+        at_role = team.player_name(role)
         if not raw["champion"] and not raw["tier"] and not raw["note"] and not raw["games"] and not raw["win_rate"]:
             out.append(Row(n, raw["player"], "", None, "skipped", ("no champion in this row",)))
             if raw["player"] or raw["role"]:  # often a heading for the rows below
