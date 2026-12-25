@@ -1,0 +1,88 @@
+# TEST BRANCH ONLY: does the gate fail when it should? Uses the real qodana.yaml.
+name: Gate test
+on:
+  push:
+    branches: [qodana-setup]
+permissions:
+  contents: read
+jobs:
+  try:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [planted-full, planted-pull-request, libraries-in-wrong-place, install-fails]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: prep
+        env:
+          NAME: ${{ matrix.name }}
+        run: |
+          git config user.name test && git config user.email test@example.com
+          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          case "$NAME" in
+            planted-*)
+              cat > rifttessera/planted_problem.py <<'PLANTED'
+          import os
+
+          from fastapi import NoSuchThing
+
+          from rifttessera.series.rules import builtin_ruleset, no_such_rule
+
+
+          def broken() -> int:
+              builtin_ruleset("hard_fearless", "one argument too many")
+              return undefined_name + NoSuchThing
+
+
+          def wrong_type() -> int:
+              return builtin_ruleset(5).no_such_attribute
+          PLANTED
+              ;;
+            libraries-in-wrong-place)
+              sed -i 's/^bootstrap:.*/bootstrap: pip install --quiet -e ./' qodana.yaml; grep '^bootstrap' qodana.yaml ;;
+            install-fails)
+              sed -i 's/^dependencies = \[/dependencies = ["rift-tessera-no-such-package-5a1c",/' pyproject.toml; grep -A2 '^dependencies' pyproject.toml ;;
+          esac
+          git add -A && git commit -qm "Break something on purpose" && git show --stat HEAD
+      - id: scan
+        name: Qodana scan
+        continue-on-error: true
+        uses: JetBrains/qodana-action@190c8a80ad0bd07a33eab63aa7f0c2f36ce6c623 # v2026.3.4
+        with:
+          args: ${{ matrix.name == 'planted-pull-request' && format('--commit,{0}', steps.prep.outputs.base) || '' }}
+          use-annotations: false
+          pr-mode: false
+          cache-default-branch-only: true
+      - name: Result
+        if: always()
+        env:
+          RESULTS: ${{ runner.temp }}/qodana/results
+          OUTCOME: ${{ steps.scan.outcome }}
+          NAME: ${{ matrix.name }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+          from collections import Counter
+          root = pathlib.Path(os.environ["RESULTS"]); sarif = root / "qodana.sarif.json"
+          esc = lambda s: s.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+          head = f"{os.environ['NAME']}: the gate {'FAILED the check' if os.environ['OUTCOME'] == 'failure' else 'let it pass'} ({os.environ['OUTCOME']})"
+          if not sarif.exists():
+              print("::notice title=RESULT::" + esc(head + "\nno report was written; files: " + ", ".join(sorted(x.name for x in root.glob("*"))[:20])))
+              raise SystemExit
+          run = json.loads(sarif.read_text())["runs"][0]
+          rows = []
+          for r in run.get("results", []):
+              loc = (r.get("locations") or [{}])[0].get("physicalLocation", {})
+              rows.append((loc.get("artifactLocation", {}).get("uri", "-"), loc.get("region", {}).get("startLine", 0), r["ruleId"].replace("Inspection", ""), r["message"].get("text", "")[:110]))
+          rows.sort()
+          sanity = len(run["properties"].get("qodana.sanity.results", []))
+          lines = [head, f"{len(rows)} findings, {sanity} sanity problems", "by rule: " + str(dict(Counter(r[2] for r in rows)))]
+          lines += [f"{f}:{n} {rule}: {msg}" for f, n, rule, msg in rows[:12]]
+          print("::notice title=RESULT::" + esc("\n".join(lines)))
+          PY

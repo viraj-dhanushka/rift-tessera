@@ -98,7 +98,7 @@ def _grid(service: SeriesService, s: Series, g: Game | None, locks: LockSet, us:
             elif name in locks.locked_for(acting) and name in locks.locked_for(s.opponent_of(acting)):
                 blocked = f"{name} is already unavailable to both teams; banning it has no effect"
             can_place = blocked is None
-        since = [x.game for x in (locks.reason(us, name), locks.reason(them, name)) if x]
+        since = [locks.sources[t, name].game for t in (us, them) if (t, name) in locks.sources]
         out.append({"champion": name, "roles": list(service.champions.roles[name]), "status": status,
                     "since_game": min(since, default=None),
                     "side": a.side.value if a is not None else None,
