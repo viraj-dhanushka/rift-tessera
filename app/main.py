@@ -16,7 +16,7 @@ import threading
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
@@ -137,7 +137,8 @@ def public_states(limit: int = 200) -> VisitorStates:
     return VisitorStates(base, lambda: AppState(base.data, shared=base), limit)
 
 
-state: Any = public_states() if PUBLIC else AppState(load_dataset())
+# In public mode this is a stand-in that passes everything on to the current visitor's own AppState.
+state: AppState = cast(AppState, public_states()) if PUBLIC else AppState(load_dataset())
 app = FastAPI(title="Rift Tessera", version="0.1.0")
 
 
@@ -150,7 +151,7 @@ async def revalidate(request, call_next):
 
 
 @app.exception_handler(RequestValidationError)
-async def invalid(request: Request, exc: RequestValidationError) -> JSONResponse:
+async def invalid(_request: Request, exc: RequestValidationError) -> JSONResponse:
     """What is wrong with a request, without sending the input back: echoing a large body took seconds for everybody."""
     return JSONResponse({"detail": [{"loc": list(e["loc"]), "msg": e["msg"], "type": e["type"]} for e in exc.errors()[:20]]}, 422)
 
@@ -939,11 +940,13 @@ def win_model_card() -> dict[str, Any]:
 
 
 if PUBLIC:
+    visitors = cast(VisitorStates, state)
+
     @app.post("/api/restart")
     def restart() -> dict[str, str]:
         """Give this visitor a fresh copy of the demo."""
-        state.restart()
+        visitors.restart()
         return {"series": DEMO_ID}
 
     deny(DEMO_ID, seed=1, runs=400)  # work out the slowest result once, so every visitor's first page is quick
-    app.add_middleware(VisitorMiddleware, states=state)
+    app.add_middleware(VisitorMiddleware, states=visitors)

@@ -171,9 +171,10 @@ def deny_recommendations(series: Series, ruleset: RuleSet, us: str, pools: Mappi
             busy = {t: set(ps) for t, ps in picked.items()}
             if c:
                 role = auto_role(champions.roles.get(c, ()), our_open)
-                ours = series.team(us).player_for(role) if role else None
-                if takers[c] or ours:
-                    busy[us].add(takers[c].player if takers[c] else ours.name)
+                entry = takers[c]
+                who = entry.player if entry else series.team(us).player_name(role)
+                if who is not None:
+                    busy[us].add(who)
             result = run_forecast(teams, pools, ruleset, series.format, seed=seed, n_sims=n_sims, threshold=threshold,
                                   played=locked_games, start_game=n, already_picked=busy,
                                   extra_locks={t: made | {c} if c else made for t in series.team_names})
@@ -226,7 +227,7 @@ def deny_recommendations(series: Series, ruleset: RuleSet, us: str, pools: Mappi
             else:
                 headline = f"{c} is {what}, but " + ("it is not in the pools we have for your players still to pick" if unknown
                                                       else "none of your players still to pick can play it")
-            headline += (f". {e.worst[0]} {'is then' if usable else 'would be'} more likely to run short {hurt}" if e.clear
+            headline += (f". {e.worst[0]} {'is then' if usable else 'would be'} more likely to run short {hurt}" if e.worst and e.clear
                          else f"; the forecast shows {them} still has comfort options later")
             picks.append(Recommendation("pick", c, e.score, headline, tuple(evidence), r is None or r.low_sample(min_sample),
                                         {"short_gain": round(e.short_gain, 3), "comfort_drop": round(e.comfort_drop, 3),
