@@ -13,11 +13,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [planted-full, planted-pull-request, libraries-in-wrong-place, install-fails]
+        include:
+          - name: renamed-function-changed-files-only
+            depth: 0
+          - name: renamed-function-every-file
+            depth: 1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ matrix.depth }}
           persist-credentials: false
       - id: prep
         env:
@@ -25,37 +29,14 @@ jobs:
         run: |
           git config user.name test && git config user.email test@example.com
           echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          case "$NAME" in
-            planted-*)
-              cat > rifttessera/planted_problem.py <<'PLANTED'
-          import os
-
-          from fastapi import NoSuchThing
-
-          from rifttessera.series.rules import builtin_ruleset, no_such_rule
-
-
-          def broken() -> int:
-              builtin_ruleset("hard_fearless", "one argument too many")
-              return undefined_name + NoSuchThing
-
-
-          def wrong_type() -> int:
-              return builtin_ruleset(5).no_such_attribute
-          PLANTED
-              ;;
-            libraries-in-wrong-place)
-              sed -i 's/^bootstrap:.*/bootstrap: pip install --quiet -e ./' qodana.yaml; grep '^bootstrap' qodana.yaml ;;
-            install-fails)
-              sed -i 's/^dependencies = \[/dependencies = ["rift-tessera-no-such-package-5a1c",/' pyproject.toml; grep -A2 '^dependencies' pyproject.toml ;;
-          esac
+          sed -i 's/^def describe_lock(/def explain_lock(/' rifttessera/series/locks.py # view.py and others still import the old name
           git add -A && git commit -qm "Break something on purpose" && git show --stat HEAD
       - id: scan
         name: Qodana scan
         continue-on-error: true
         uses: JetBrains/qodana-action@190c8a80ad0bd07a33eab63aa7f0c2f36ce6c623 # v2026.3.4
         with:
-          args: ${{ matrix.name == 'planted-pull-request' && format('--commit,{0}', steps.prep.outputs.base) || '' }}
+          args: ${{ matrix.name == 'renamed-function-changed-files-only' && format('--commit {0}', steps.prep.outputs.base) || '' }}
           use-annotations: false
           pr-mode: false
           cache-default-branch-only: true

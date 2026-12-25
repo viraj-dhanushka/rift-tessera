@@ -21,12 +21,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha }} # empty on a push: the pushed commit is used
-          fetch-depth: 0 # a pull request is compared with main, which needs the history
           persist-credentials: false
 
       - uses: JetBrains/qodana-action@190c8a80ad0bd07a33eab63aa7f0c2f36ce6c623 # v2026.3.4
         with:
+          pr-mode: false # check every file on pull requests too: a change can break a file it does not touch
           upload-result: true # keep the full report with the run
         env:
           QODANA_TOKEN: ${{ secrets.QODANA_TOKEN }} # optional: also sends the report to Qodana Cloud
