@@ -138,7 +138,7 @@ def public_states(limit: int = 200) -> VisitorStates:
 
 
 # In public mode this is a stand-in that passes everything on to the current visitor's own AppState.
-state: AppState = cast(AppState, public_states()) if PUBLIC else AppState(load_dataset())
+state: AppState = cast(Any, public_states()) if PUBLIC else AppState(load_dataset())
 app = FastAPI(title="Rift Tessera", version="0.1.0")
 
 
@@ -940,7 +940,7 @@ def win_model_card() -> dict[str, Any]:
 
 
 if PUBLIC:
-    visitors = cast(VisitorStates, state)
+    visitors: VisitorStates = cast(Any, state)
 
     @app.post("/api/restart")
     def restart() -> dict[str, str]:
