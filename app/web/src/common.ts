@@ -35,6 +35,14 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   }
   return body as T;
 }
+/** Make the page links open the series on screen. Scouting is per team, so its link is left alone. */
+export function linkPages(series: string): void {
+  for (const a of document.querySelectorAll<HTMLAnchorElement>(".pages a:not([aria-current])")) {
+    const path = new URL(a.href).pathname;
+    if (path !== "/scout") a.href = `${path}?series=${encodeURIComponent(series)}`;
+  }
+}
+
 export const post = <T>(path: string, data: unknown) => api<T>(path, { method: "POST", body: JSON.stringify(data) });
 
 let toastTimer = 0;

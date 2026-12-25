@@ -14,6 +14,7 @@ Status: in development. See `docs/PLAN.md` for the plan and `docs/FEATURES.md` f
 - **Live win-probability bar:** an estimate of each side's chances, with a model card showing its accuracy. On sample data it updates as picks and bans are made. On real matches it rests on team strength and the series score, because the draft did not measurably improve predictions.
 - **Pool exhaustion forecast:** in which game each player, on either team, runs out of comfortable picks.
 - **Deny recommendations and champion budget:** Fearless-specific moves, such as picking a champion to remove it from the opponent for the rest of the series.
+- **Prep sheet:** all of the above on one printable page per opponent, to share with players.
 
 Every number shows its sample size and source. Predictions are labelled as estimates.
 
@@ -38,10 +39,12 @@ python3 -m venv .venv && .venv/bin/pip install -e .
 Then open http://127.0.0.1:8000. No GRID data, login or API keys are needed; without them everything runs on generated sample data, labelled as such. If you have built the local GRID store ([docs/GRID_DATA.md](docs/GRID_DATA.md)), the app uses it; set `RIFT_DATA=sample` to force sample data.
 
 - **Draft Room** (`/`): opens on a demo Bo5 with Games 1 and 2 locked and Game 3 ready to draft. The win bar shows the model's estimate. On sample data, hover a champion to see how placing it would change the estimate. The model card link shows the model's accuracy and calibration. Under the grid, Fearless deny lists picks that take a champion from the opponent for the rest of the series, and bans for this game, each with its evidence.
+- **Series Budget** (`/budget`): plans which champion each player uses in each remaining game, and compares two plans side by side. Plans are copies, so the live series never changes.
 - **Scouting** (`/scout`): has three sections.
   - Opponent Draft DNA answers Q1.
   - The Fearless Shift Map answers Q2.
   - The pool forecast covers both teams. It can start from the live series' locked games. The Draft Room's "Pool forecast" button opens it that way.
+- **Prep Sheet** (`/prep`): one page per opponent to print or save as a PDF. It puts the scouting, your pinned moves, who runs short and your chosen plan together, with the sample size behind every figure.
 
 Draft Room keys: `/` search, `Enter` place, arrow keys move, `Alt`+`1`–`5` choose the pick's role, `Ctrl/⌘`+`Z` undo, `Ctrl/⌘`+`Shift`+`Z` redo.
 

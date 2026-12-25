@@ -75,6 +75,8 @@ class ForecastResult:
     model: PickModel
     players: tuple[PlayerForecast, ...]
     no_pool: tuple[str, ...] = field(default=())
+    plan_followed: Mapping[tuple[str, str, int], float] = field(default_factory=dict)  # (team, player, game) -> share of runs
+    open_share: Mapping[tuple[str, int], float] = field(default_factory=dict)  # (champion, game) -> share of runs
 
     def for_team(self, team: str) -> tuple[PlayerForecast, ...]:
         return tuple(p for p in self.players if p.team == team)
@@ -85,11 +87,22 @@ def run_forecast(teams: tuple[Team, Team], pools: Mapping[str, Sequence[PoolEntr
                  model: PickModel = PickModel(), played: Sequence[Game] = (),
                  start_game: int | None = None,
                  extra_locks: Mapping[str, Iterable[str]] | None = None,
-                 already_picked: Mapping[str, Iterable[str]] | None = None) -> ForecastResult:
+                 already_picked: Mapping[str, Iterable[str]] | None = None,
+                 plan: Mapping[str, Mapping[str, Mapping[int, str]]] | None = None,
+                 gone_now: Iterable[str] = (), bans_made: Mapping[str, int] | None = None,
+                 track_open: str | None = None) -> ForecastResult:
     """`played` games lock their picks by the rule set. `extra_locks` adds champions locked per team
     (for example picks in a game still being drafted, or a hypothetical pick). `start_game` defaults
     to the game after the played ones. `already_picked` names, per team, the players who have
-    already picked in `start_game` (a game in progress); they do not pick again in that game."""
+    already picked in `start_game` (a game in progress); they do not pick again in that game.
+
+    `plan` is team -> player -> game -> champion (F7): the player takes the planned champion if it is
+    still open, and otherwise picks as usual, leaving the team's other planned champions alone if
+    possible. `gone_now` lists champions already banned or picked in `start_game`, and `bans_made` how
+    many bans each team has used in it. `track_open` names a team: `open_share` then says how often
+    each champion in its pools had not yet been picked or banned by the opponent."""
+    plan = plan or {}
+    gone_now = frozenset(gone_now)
     done = {t: set(ps) for t, ps in (already_picked or {}).items()}
     mode = ruleset.require("fearless_mode")
     max_games = FORMAT_GAMES[fmt]
@@ -115,17 +128,34 @@ def run_forecast(teams: tuple[Team, Team], pools: Mapping[str, Sequence[PoolEntr
     samples: dict[tuple[str, str], dict[int, list[tuple[int, int, bool]]]] = {
         k: {g: [] for g in range(start, max_games + 1)} for k in player_pool}
 
+    planned = {(t, g): {c for games in ps.values() for n, c in games.items() if n == g}
+               for t, ps in plan.items() for g in range(start, max_games + 1)}
+    followed: dict[tuple[str, str, int], int] = {
+        (t, p, g): 0 for t, ps in plan.items() for p, games in ps.items() for g in games if g >= start}
+    tracked = sorted({e.champion for e in pools.get(track_open, ())}) if track_open else []
+    open_count: dict[tuple[str, int], int] = {(c, g): 0 for c in tracked for g in range(start, max_games + 1)}
+
     for _ in range(n_sims):
         locked = {n: set(base_locked[n]) for n in names}
+        taken_by_them = set(base_locked[track_open]) if track_open else set()
         for g in range(start, max_games + 1):
-            used: set[str] = set()
+            used: set[str] = set(gone_now) if g == start else set()
+            banned_by_them = set(used)
             # Bans: each team bans from what the opponent has left.
             for i, t in enumerate(teams):
                 opp = teams[1 - i]
                 cands = [(c, model.weight(tier)) for p in opp.players
                          for c, tier in player_pool[(opp.name, p.name)] if c not in locked[opp.name]]
-                for c in _sample_without_replacement(rnd, cands, model.bans_per_team, used):
+                keep = planned.get((t.name, g))
+                if keep:  # a team does not ban its own planned picks
+                    cands = [x for x in cands if x[0] not in keep]
+                n_bans = model.bans_per_team - ((bans_made or {}).get(t.name, 0) if g == start else 0)
+                for c in _sample_without_replacement(rnd, cands, n_bans, used):
                     used.add(c)
+                    if t.name != track_open:
+                        banned_by_them.add(c)
+            for c in tracked:
+                open_count[(c, g)] += c not in taken_by_them and c not in banned_by_them
             picks: list[tuple[str, str]] = []
             out_flags: dict[tuple[str, str], bool] = {}
             order = [(t, p) for p in range(5) for t in teams]
@@ -135,10 +165,22 @@ def run_forecast(teams: tuple[Team, Team], pools: Mapping[str, Sequence[PoolEntr
                     continue
                 p = t.players[idx]
                 key = (t.name, p.name)
-                if not player_pool[key] or (g == start and p.name in done.get(t.name, ())):
+                if g == start and p.name in done.get(t.name, ()):
+                    continue
+                want = plan.get(t.name, {}).get(p.name, {}).get(g)
+                if want and want not in used and want not in locked[t.name]:
+                    followed[(*key, g)] += 1
+                    out_flags[key] = False
+                    used.add(want)
+                    picks.append((t.name, want))
+                    continue
+                if not player_pool[key]:
                     continue
                 cands = [(c, model.weight(tier)) for c, tier in player_pool[key]
                          if c not in used and c not in locked[t.name]]
+                if t.name in plan:
+                    saved = {c for n in range(g, max_games + 1) for c in planned[(t.name, n)]}
+                    cands = [x for x in cands if x[0] not in saved] or cands
                 out_flags[key] = not cands
                 if cands:
                     c = _weighted(rnd, cands)
@@ -152,6 +194,8 @@ def run_forecast(teams: tuple[Team, Team], pools: Mapping[str, Sequence[PoolEntr
                 total = sum(1 for c, _ in entries if c not in locked[team])
                 samples[key][g].append((comfort, total, out_flags.get(key, False)))
             for team, c in picks:
+                if team != track_open and mode == "hard_fearless":
+                    taken_by_them.add(c)
                 if mode == "hard_fearless":
                     for n in names:
                         locked[n].add(c)
@@ -179,7 +223,9 @@ def run_forecast(teams: tuple[Team, Team], pools: Mapping[str, Sequence[PoolEntr
             players.append(PlayerForecast(t.name, p.name, p.role, len(player_pool[key]), tuple(outlooks), first_short))
 
     return ForecastResult("estimate", seed, n_sims, threshold, ruleset.name, fmt, start, model,
-                          tuple(players), tuple(no_pool))
+                          tuple(players), tuple(no_pool),
+                          {k: round(n / n_sims, 3) for k, n in followed.items()},
+                          {k: round(n / n_sims, 3) for k, n in open_count.items()})
 
 
 def risk_list(result: ForecastResult, team: str) -> list[RiskItem]:
@@ -224,7 +270,7 @@ def _sample_without_replacement(rnd, cands, k, exclude) -> list[str]:
             pool[c] = pool.get(c, 0) + w
     out = []
     items = sorted(pool.items())
-    for _ in range(min(k, len(items))):
+    for _ in range(max(0, min(k, len(items)))):
         c = _weighted(rnd, items)
         out.append(c)
         items = [(x, w) for x, w in items if x != c]

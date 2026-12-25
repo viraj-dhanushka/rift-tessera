@@ -38,6 +38,14 @@ export async function api(path, init) {
     }
     return body;
 }
+/** Make the page links open the series on screen. Scouting is per team, so its link is left alone. */
+export function linkPages(series) {
+    for (const a of document.querySelectorAll(".pages a:not([aria-current])")) {
+        const path = new URL(a.href).pathname;
+        if (path !== "/scout")
+            a.href = `${path}?series=${encodeURIComponent(series)}`;
+    }
+}
 export const post = (path, data) => api(path, { method: "POST", body: JSON.stringify(data) });
 let toastTimer = 0;
 export function toast(msg, ok = false) {

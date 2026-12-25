@@ -1,5 +1,5 @@
 // Rift Tessera Draft Room (F3, F12 UI). Renders the server's draft view; holds no draft rules itself.
-import { $, api, fill, h, plural, post, sourceLine, toast } from "./common.js";
+import { $, api, fill, h, linkPages, plural, post, sourceLine, toast } from "./common.js";
 // ---------- state ----------
 const ROLES = ["top", "jungle", "mid", "bot", "support"];
 const STATUS_TEXT = {
@@ -11,7 +11,7 @@ const STATUS_TEXT = {
     picked_this_game: "Picked",
 };
 const st = {
-    seriesId: "demo",
+    seriesId: new URLSearchParams(location.search).get("series") ?? "demo",
     viewing: null,
     view: null,
     meta: null,
@@ -114,7 +114,7 @@ function renderDeny(loading = false) {
     const v = st.view;
     if (!v)
         return;
-    const head = h("div", { class: "deny-head" }, h("h2", {}, "Fearless deny"), d ? h("span", { class: "muted small" }, h("span", { class: "est" }, d.label), ` Game ${d.game} · forecast ${d.runs} runs, seed ${d.seed} · scouting ${d.scouting_games} games of ${d.them}`) : null, loading ? h("span", { class: "muted small" }, "updating…") : null);
+    const head = h("div", { class: "deny-head" }, h("h2", {}, "Fearless deny"), d ? h("span", { class: "muted small" }, h("span", { class: "est" }, d.label), ` Game ${d.game} · forecast ${d.runs} runs, seed ${d.seed} · scouting ${d.scouting_games} games of ${d.them}`) : null, loading ? h("span", { class: "muted small" }, "updating…") : null, h("a", { class: "linkish small", href: `/prep?series=${encodeURIComponent(st.seriesId)}`, title: "Pinned moves go on the prep sheet" }, "Prep sheet"));
     if (!d) {
         fill(el, head, h("p", { class: "muted" }, "Working out what to deny…"));
         return;
@@ -240,7 +240,7 @@ function render() {
 function renderTop(v) {
     const sel = $("series-select");
     void api("/api/series").then(items => {
-        fill(sel, ...items.map(s => h("option", { value: s.id, selected: s.id === v.series.id }, `${s.mode === "plan" ? "PLAN · " : ""}${s.id} · ${s.teams.join(" vs ")} · ${s.format.toUpperCase()}`)));
+        fill(sel, ...items.map(s => h("option", { value: s.id, selected: s.id === v.series.id }, `${s.mode === "plan" ? `PLAN · ${s.name || s.id}` : s.id} · ${s.teams.join(" vs ")} · ${s.format.toUpperCase()}`)));
     });
     const badge = $("mode-badge");
     badge.className = `badge ${v.series.mode}`;
@@ -272,6 +272,7 @@ function renderStrip(v) {
     }
     fill($("game-tabs"), ...tabs);
     const scoutQ = new URLSearchParams({ team: v.series.them, us: v.series.us, series: v.series.id });
+    linkPages(v.series.id);
     $("nav-scout").href = `/scout?${new URLSearchParams({ team: v.series.them, us: v.series.us })}`;
     const actions = [
         h("a", { class: "btn ghost", href: `/scout?${scoutQ}#forecast`, title: "Pool forecast for both teams, starting after this series' locked games" }, "Pool forecast"),

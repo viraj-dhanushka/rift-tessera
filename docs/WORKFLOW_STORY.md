@@ -27,3 +27,28 @@ One entry per delegated task: what was asked, what the agent got wrong, how it w
 - The trained model lost its feature list when returned. A new test caught it.
 
 **Result:** accuracy on 363 later games rose from 62.8% to 67.5%. The win bar no longer moves with picks on real data, and the page says why.
+
+## 23 Dec 2026: series champion budget, F7 (Claude Code)
+
+**Asked:** continue with the next feature in the plan.
+
+**What went wrong, and the fix**
+
+- When a player had too few comfort picks to keep the requested reserve, the planner knew but the page did not say so. The page now shows it for each player.
+- The page called a plan "suggested" even after picks were changed by hand. The wording now describes the planner, not the plan.
+- The forecast had to learn to follow a plan without changing its existing results. Hashes of its output were recorded before the change and matched after it.
+
+**Result:** two plans can be compared side by side. The planner matched a brute-force search on 150 random small cases.
+
+## 25 Dec 2026: prep sheet, F11 (Claude Code)
+
+**Asked:** build the prep sheet.
+
+**What went wrong, and the fix**
+
+- The first sheet could tell players to pick and to ban the same champion. Suggested bans now skip champions the page has them picking, and a pinned ban that clashes with the plan is called out.
+- A pinned move vanished when it fell out of the top five. Pinned moves are now always worked out.
+- The sheet looked right on screen but printed on two pages. Printing real A4 and Letter PDFs showed that labels had picked up styles from the Draft Room and that the dark page background was printed too.
+- Two figures for the same player disagreed (short in 50% and 87% of runs). Both were right: one ignores the plan and one follows it. Each is now labelled.
+
+**Result:** one page with every figure sourced. All 12 print cases tried fit on one page of A4 or Letter.

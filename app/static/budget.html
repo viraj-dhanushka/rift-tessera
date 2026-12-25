@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rift Tessera · Series Budget</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script type="module" src="/static/budget.js"></script>
+</head>
+<body class="budget-page">
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <span class="brand-name">Rift Tessera</span>
+      <nav class="pages" aria-label="Pages">
+        <a href="/">Draft Room</a>
+        <a href="/budget" aria-current="page">Series Budget</a>
+        <a href="/scout">Scouting</a>
+        <a href="/prep">Prep Sheet</a>
+      </nav>
+    </div>
+    <div class="topbar-controls">
+      <label class="field inline">
+        <span>Series</span>
+        <select id="root-select" aria-label="Series to plan"></select>
+      </label>
+      <button id="btn-new-plan" class="btn primary" type="button">New plan</button>
+    </div>
+  </header>
+
+  <div id="source-banner" class="source-banner" role="note"></div>
+
+  <main class="scout">
+    <section class="q-block" aria-labelledby="f7-title">
+      <header class="q-head">
+        <span class="q-tag alt">F7</span>
+        <div>
+          <h1 id="f7-title" class="bp-title">Who plays what, and what is left for the last game?</h1>
+          <p class="muted">Each plan is a copy of the series. Changing it never touches the live record. Compare two side by side.</p>
+        </div>
+      </header>
+      <div id="plans" class="bp-plans" aria-live="polite"></div>
+      <details class="bp-how">
+        <summary>How the numbers work</summary>
+        <p><strong>Open %</strong> is the share of simulated runs in which the planned champion was still open when the player picked. When it was gone, the player picks from the rest of their pool.</p>
+        <p><strong>Comfort left</strong> is the median number of comfort picks a player still has when that game starts, with the 10th to 90th percentile. Red means below the threshold.</p>
+        <p><strong>Plan strength</strong> adds up the planning weight of each planned pick (shown under the plan) times its open %. It compares plans. It is not a win chance.</p>
+        <p>The forecast is seeded, assumes the series goes the full distance and does not predict actual picks.</p>
+      </details>
+    </section>
+  </main>
+
+  <footer class="foot"><span id="foot"></span></footer>
+  <dialog id="dlg" class="dialog"></dialog>
+  <div id="toast" class="toast" role="status" aria-live="assertive" hidden></div>
+</body>
+</html>

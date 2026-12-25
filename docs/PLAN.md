@@ -31,9 +31,9 @@ PyCharm (backend, tests, debugger), WebStorm (front end), DataSpell (GRID explor
 - **Week 2 (29 Dec to 4 Jan).** F1 and F2 on GRID and sample data. Draft Room UI. Forecast (F5). Train the first win model in DataSpell (F4).
 - **Week 3 (5 to 11 Jan).** Win bar in the UI, deny recommendations (F6), champion budget (F7) if time allows, prep sheet (F11). Deploy the demo, Qodana, README, write-ups, video, workflow story. Submit by 11 Jan.
 
-## Progress (22 Dec 2026)
+## Progress (25 Dec 2026)
 
-Built and tested (71 tests, `pytest`):
+Built and tested (123 tests, `pytest`):
 - F3 core: rule sets as data (`rifttessera/series/rulesets/`), hard/soft/standard locks, `SeriesService` (start game, place in rule-set order, undo/redo, lock, reopen with reason, conflicts, plan-mode branches), champion grid status.
 - F3 Draft Room web UI (`uvicorn app.main:app`):
   - FastAPI JSON API (`app/main.py`) over a library view model (`rifttessera/series/view.py`). The web layer has no draft logic.
@@ -70,7 +70,21 @@ Built and tested (71 tests, `pytest`):
   - Deny picks (hard Fearless only): champions in the opponent's pool that we can pick now. Each is scored by how much more often an opponent player starts a later game short of comfort picks, from the F5 forecast run with and without that champion locked (same seed).
   - Bans: champions the opponent picks in this game number (Shift Map), or overall when that is thin, with the fallback they used when it was gone.
   - Each recommendation is one sentence plus its evidence: pool tier, count/total, forecast runs and seed, cost to us when the champion is in our pool too, and the F4 change when it is our turn. Thin evidence says "low sample".
-  - Unavailable champions are never recommended. Pin and dismiss are kept per series in the browser; pinned items move to the top (they feed the prep sheet once F11 is built).
+  - Unavailable champions are never recommended. Pin and dismiss are kept per series in the browser; pinned items move to the top and go on the prep sheet (F11).
+- F7 Series Champion Budget (`rifttessera/recommend/budget.py`, `/api/series/{id}/budget`, page `/budget`):
+  - A plan is a named branch with a note. It says which champion each of our players uses in each remaining game. Two plans, or a plan and "no plan", are compared side by side.
+  - The planner solves the assignment exactly (Hungarian method, tested against brute force). It maximises planning weight times the share of runs in which the champion is still open, and keeps a reserve of comfort picks for the last game. It can also prefer the opponent's comfort picks. The objective and constraints are on the page.
+  - The F5 forecast can now follow a plan, so each plan shows comfort picks left per player and game, who runs short first on both teams, and how often each planned pick was still open.
+  - Picks can be changed by hand. Champions that are locked, banned or already planned are refused with the reason, and a plan that stops working is flagged.
+  - The weights are planning weights, not win chances: on GRID data comfort picks did not measurably predict wins.
+  - A plan is a snapshot. It does not follow the live series after it is made.
+- F11 Prep Sheet (`rifttessera/prepsheet/sheet.py`, `/api/series/{id}/prep`, page `/prep`):
+  - One printable page per opponent: top 5 tendencies, picks by game number, Fearless shifts, pinned moves, targets and risks, and the chosen plan with each player's planned pool.
+  - Every rate shows its count and total, and every estimate its runs and seed. The footer states the build date, patches, scouting dates, rule set, seeds and win model version.
+  - With nothing pinned it shows the top three picks and bans, and never tells players to ban a champion the same page has them picking. A pinned ban that clashes with the plan is called out.
+  - A pin stays on the sheet when it falls out of the top five, and is listed as no longer possible once the champion is gone.
+  - The plan is checked against the live series as it is now, so a pick that has gone is flagged. "Scouting since" limits the scouting to recent games.
+  - Print check: the demo, a full five-game plan and ten moves each fit on one page of A4 and Letter (Chrome). A fuller sheet shrinks a little first, then runs on to a second page; nothing is cut.
 - F12: append-only series log with JSON Lines export.
 - Pools: validation (unmatched champions, win rate without games) and remaining pool.
 - GRID ingest and DuckDB store (`rifttessera/data/grid.py`, `rifttessera/data/dataset.py`, `docs/GRID_DATA.md`): roles worked out from play, pools derived from match history, either side can draft first.
@@ -81,7 +95,7 @@ Built and tested (71 tests, `pytest`):
 - `python -m rifttessera.brief "<team>"` prints a text brief from sample data.
 
 Not built yet:
-- Features: F7 champion budget planner, F10 pool import, F11 prep sheet, F8, F9, F13, and style drift in F2 (needs a composition tag file).
+- Features: F10 pool import, F8, F9, F13, and style drift in F2 (needs a composition tag file).
 - Submission: Air setup, Qodana, deployment, write-ups, video.
 
 ## Demo (3 min)

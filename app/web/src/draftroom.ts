@@ -1,6 +1,6 @@
 // Rift Tessera Draft Room (F3, F12 UI). Renders the server's draft view; holds no draft rules itself.
 
-import { $, api, type Child, type DataSource, fill, h, plural, post, sourceLine, toast } from "./common.js";
+import { $, api, type Child, type DataSource, fill, h, linkPages, plural, post, sourceLine, toast } from "./common.js";
 
 // ---------- types (mirror rifttessera/series/view.py) ----------
 
@@ -55,7 +55,7 @@ interface DenyView {
   notes: string[]; our_turn: { phase: string } | null; scouting_games: number; picks: DenyRec[]; bans: DenyRec[];
 }
 interface Meta { teams: { name: string; has_pool: boolean }[]; rulesets: RuleSetView[]; formats: string[]; roles: string[]; }
-interface SeriesItem { id: string; format: string; mode: string; teams: string[]; ruleset: string; games: number; label: string; }
+interface SeriesItem { id: string; format: string; mode: string; teams: string[]; ruleset: string; games: number; label: string; name: string; }
 interface LogEntry { seq: number; series_id: string; action: string; detail: string; actor: string; at: string; reason: string | null; }
 
 // ---------- state ----------
@@ -71,7 +71,7 @@ const STATUS_TEXT: Record<Status, string> = {
 };
 
 const st = {
-  seriesId: "demo",
+  seriesId: new URLSearchParams(location.search).get("series") ?? "demo",
   viewing: null as number | null,
   view: null as View | null,
   meta: null as Meta | null,
@@ -165,7 +165,8 @@ function renderDeny(loading = false): void {
     h("h2", {}, "Fearless deny"),
     d ? h("span", { class: "muted small" }, h("span", { class: "est" }, d.label),
       ` Game ${d.game} · forecast ${d.runs} runs, seed ${d.seed} · scouting ${d.scouting_games} games of ${d.them}`) : null,
-    loading ? h("span", { class: "muted small" }, "updating…") : null);
+    loading ? h("span", { class: "muted small" }, "updating…") : null,
+    h("a", { class: "linkish small", href: `/prep?series=${encodeURIComponent(st.seriesId)}`, title: "Pinned moves go on the prep sheet" }, "Prep sheet"));
   if (!d) { fill(el, head, h("p", { class: "muted" }, "Working out what to deny…")); return; }
   const hidden = dismissed();
   const pins = pinned();
@@ -296,7 +297,7 @@ function renderTop(v: View): void {
   const sel = $<HTMLSelectElement>("series-select");
   void api<SeriesItem[]>("/api/series").then(items => {
     fill(sel, ...items.map(s => h("option", { value: s.id, selected: s.id === v.series.id },
-      `${s.mode === "plan" ? "PLAN · " : ""}${s.id} · ${s.teams.join(" vs ")} · ${s.format.toUpperCase()}`)));
+      `${s.mode === "plan" ? `PLAN · ${s.name || s.id}` : s.id} · ${s.teams.join(" vs ")} · ${s.format.toUpperCase()}`)));
   });
   const badge = $("mode-badge");
   badge.className = `badge ${v.series.mode}`;
@@ -339,6 +340,7 @@ function renderStrip(v: View): void {
   fill($("game-tabs"), ...tabs);
 
   const scoutQ = new URLSearchParams({ team: v.series.them, us: v.series.us, series: v.series.id });
+  linkPages(v.series.id);
   ($("nav-scout") as HTMLAnchorElement).href = `/scout?${new URLSearchParams({ team: v.series.them, us: v.series.us })}`;
   const actions: HTMLElement[] = [
     h("a", { class: "btn ghost", href: `/scout?${scoutQ}#forecast`, title: "Pool forecast for both teams, starting after this series' locked games" }, "Pool forecast"),

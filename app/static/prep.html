@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rift Tessera · Prep Sheet</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script type="module" src="/static/prep.js"></script>
+</head>
+<body class="prep-page">
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <span class="brand-name">Rift Tessera</span>
+      <nav class="pages" aria-label="Pages">
+        <a href="/">Draft Room</a>
+        <a href="/budget">Series Budget</a>
+        <a href="/scout">Scouting</a>
+        <a href="/prep" aria-current="page">Prep Sheet</a>
+      </nav>
+    </div>
+    <div class="topbar-controls">
+      <label class="field inline"><span>Series</span><select id="ps-series"></select></label>
+      <label class="field inline"><span>Plan</span><select id="ps-plan"></select></label>
+      <label class="field inline" title="Leave empty to use every game in the data"><span>Scouting since</span><input id="ps-since" type="date"></label>
+      <button id="ps-print" class="btn primary" type="button">Print or save as PDF</button>
+    </div>
+  </header>
+
+  <main class="ps-main">
+    <p id="ps-pins" class="ps-hint"></p>
+    <article id="sheet" class="sheet" aria-live="polite"></article>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="assertive" hidden></div>
+</body>
+</html>

@@ -1,0 +1,740 @@
+{
+ "us": "Granite Owls",
+ "them": "Ember Tide",
+ "format": "bo5",
+ "score": {
+  "Granite Owls": 1,
+  "Ember Tide": 1
+ },
+ "next_game": {
+  "number": 3,
+  "last": 5,
+  "our_side": "blue",
+  "we_draft_first": true
+ },
+ "tendencies": {
+  "items": [
+   {
+    "text": "Locks in jungle before the opponent's jungle",
+    "rate": {
+     "count": 95,
+     "total": 112,
+     "unit": "games",
+     "value": 0.8482142857142857,
+     "low": false,
+     "text": "95/112 games"
+    }
+   },
+   {
+    "text": "Holds mid for the counter-pick",
+    "rate": {
+     "count": 92,
+     "total": 112,
+     "unit": "games",
+     "value": 0.8214285714285714,
+     "low": false,
+     "text": "92/112 games"
+    }
+   },
+   {
+    "text": "Bans Corki on blue side",
+    "rate": {
+     "count": 37,
+     "total": 59,
+     "unit": "games",
+     "value": 0.6271186440677966,
+     "low": false,
+     "text": "37/59 games"
+    }
+   },
+   {
+    "text": "Bans Garen on red side",
+    "rate": {
+     "count": 32,
+     "total": 53,
+     "unit": "games",
+     "value": 0.6037735849056604,
+     "low": false,
+     "text": "32/53 games"
+    }
+   },
+   {
+    "text": "Bans Garen on blue side",
+    "rate": {
+     "count": 35,
+     "total": 59,
+     "unit": "games",
+     "value": 0.5932203389830508,
+     "low": false,
+     "text": "35/59 games"
+    }
+   }
+  ],
+  "games": 112,
+  "series": 30,
+  "note": ""
+ },
+ "shifts": {
+  "summary": [
+   "Saves Miss Fortune (bot) for late games: 0/60 games in Games 1-2, 16/52 games in Games 3-5",
+   "Saves Veigar (mid) for late games: 0/60 games in Games 1-2, 15/52 games in Games 3-5",
+   "When Nasus (top) is gone, they turn to Quinn: 12 of 54 games",
+   "When Rek'Sai (jungle) is gone, they turn to Diana: 9 of 42 games",
+   "When Syndra (mid) is gone, they turn to Veigar: 11 of 59 games",
+   "When Jhin (bot) is gone, they turn to Miss Fortune: 11 of 57 games",
+   "When Blitzcrank (support) is gone, they turn to Heimerdinger: 7 of 39 games"
+  ],
+  "series": 30,
+  "columns": [
+   {
+    "number": 3,
+    "games": 28,
+    "low_sample": false,
+    "picks": [
+     {
+      "champion": "Miss Fortune",
+      "rate": {
+       "count": 11,
+       "total": 28,
+       "unit": "games",
+       "value": 0.39285714285714285,
+       "low": false,
+       "text": "11/28 games"
+      }
+     },
+     {
+      "champion": "Veigar",
+      "rate": {
+       "count": 8,
+       "total": 28,
+       "unit": "games",
+       "value": 0.2857142857142857,
+       "low": false,
+       "text": "8/28 games"
+      }
+     },
+     {
+      "champion": "Blitzcrank",
+      "rate": {
+       "count": 7,
+       "total": 28,
+       "unit": "games",
+       "value": 0.25,
+       "low": false,
+       "text": "7/28 games"
+      }
+     }
+    ]
+   },
+   {
+    "number": 4,
+    "games": 16,
+    "low_sample": false,
+    "picks": [
+     {
+      "champion": "Miss Fortune",
+      "rate": {
+       "count": 5,
+       "total": 16,
+       "unit": "games",
+       "value": 0.3125,
+       "low": false,
+       "text": "5/16 games"
+      }
+     },
+     {
+      "champion": "Veigar",
+      "rate": {
+       "count": 5,
+       "total": 16,
+       "unit": "games",
+       "value": 0.3125,
+       "low": false,
+       "text": "5/16 games"
+      }
+     },
+     {
+      "champion": "Blitzcrank",
+      "rate": {
+       "count": 3,
+       "total": 16,
+       "unit": "games",
+       "value": 0.1875,
+       "low": false,
+       "text": "3/16 games"
+      }
+     }
+    ]
+   },
+   {
+    "number": 5,
+    "games": 8,
+    "low_sample": false,
+    "picks": [
+     {
+      "champion": "Kha'Zix",
+      "rate": {
+       "count": 3,
+       "total": 8,
+       "unit": "games",
+       "value": 0.375,
+       "low": false,
+       "text": "3/8 games"
+      }
+     },
+     {
+      "champion": "Ryze",
+      "rate": {
+       "count": 3,
+       "total": 8,
+       "unit": "games",
+       "value": 0.375,
+       "low": false,
+       "text": "3/8 games"
+      }
+     },
+     {
+      "champion": "Ashe",
+      "rate": {
+       "count": 2,
+       "total": 8,
+       "unit": "games",
+       "value": 0.25,
+       "low": false,
+       "text": "2/8 games"
+      }
+     }
+    ]
+   }
+  ],
+  "note": ""
+ },
+ "watch": {
+  "targets": [
+   {
+    "game": 4,
+    "player": "ET Jungle",
+    "role": "jungle",
+    "median": 1.0,
+    "p10": 1.0,
+    "p90": 2.0,
+    "short_share": 0.567,
+    "comfort": [
+     {
+      "champion": "Rek'Sai",
+      "games": null
+     },
+     {
+      "champion": "Sylas",
+      "games": null
+     }
+    ]
+   },
+   {
+    "game": 4,
+    "player": "ET Top",
+    "role": "top",
+    "median": 1.0,
+    "p10": 0.0,
+    "p90": 1.0,
+    "short_share": 0.901,
+    "comfort": [
+     {
+      "champion": "Fiora",
+      "games": null
+     },
+     {
+      "champion": "Quinn",
+      "games": null
+     }
+    ]
+   },
+   {
+    "game": 5,
+    "player": "ET Bot",
+    "role": "bot",
+    "median": 1.0,
+    "p10": 0.0,
+    "p90": 2.0,
+    "short_share": 0.784,
+    "comfort": [
+     {
+      "champion": "Jhin",
+      "games": null
+     },
+     {
+      "champion": "Miss Fortune",
+      "games": null
+     }
+    ]
+   },
+   {
+    "game": 5,
+    "player": "ET Mid",
+    "role": "mid",
+    "median": 1.0,
+    "p10": 0.0,
+    "p90": 2.0,
+    "short_share": 0.777,
+    "comfort": [
+     {
+      "champion": "Syndra",
+      "games": null
+     },
+     {
+      "champion": "Veigar",
+      "games": null
+     }
+    ]
+   }
+  ],
+  "risks": [
+   {
+    "game": 3,
+    "player": "GO Bot",
+    "role": "bot",
+    "median": 1.0,
+    "p10": 1.0,
+    "p90": 1.0,
+    "short_share": 1.0,
+    "comfort": [
+     {
+      "champion": "Lucian",
+      "games": null
+     }
+    ]
+   },
+   {
+    "game": 3,
+    "player": "GO Support",
+    "role": "support",
+    "median": 1.0,
+    "p10": 1.0,
+    "p90": 1.0,
+    "short_share": 1.0,
+    "comfort": [
+     {
+      "champion": "Amumu",
+      "games": null
+     }
+    ]
+   }
+  ],
+  "note": ""
+ },
+ "moves": {
+  "game": 3,
+  "pinned": false,
+  "notes": [],
+  "items": [
+   {
+    "kind": "pick",
+    "champion": "Blitzcrank",
+    "headline": "Pick Blitzcrank now: it is ET Support's comfort pick (20/112 games), and ET Support is then short of comfort picks in Game 5 in 70% of runs (was 23%)",
+    "low_sample": false,
+    "cost": null
+   },
+   {
+    "kind": "pick",
+    "champion": "Rell",
+    "headline": "Pick Rell now: it is ET Support's comfort pick (16/112 games), and ET Support is then short of comfort picks in Game 5 in 68% of runs (was 23%)",
+    "low_sample": false,
+    "cost": null
+   },
+   {
+    "kind": "pick",
+    "champion": "Syndra",
+    "headline": "Pick Syndra now: it is ET Mid's comfort pick (17/112 games), and ET Mid is then short of comfort picks in Game 4 in 100% of runs (was 46%)",
+    "low_sample": false,
+    "cost": null
+   },
+   {
+    "kind": "ban",
+    "champion": "Miss Fortune",
+    "headline": "Ban Miss Fortune: Ember Tide picked it in 11/28 games in Game 3",
+    "low_sample": false,
+    "cost": null
+   },
+   {
+    "kind": "ban",
+    "champion": "Veigar",
+    "headline": "Ban Veigar: Ember Tide picked it in 8/28 games in Game 3",
+    "low_sample": false,
+    "cost": null
+   },
+   {
+    "kind": "ban",
+    "champion": "Jhin",
+    "headline": "Ban Jhin: Ember Tide picked it in 21/112 games across all games",
+    "low_sample": false,
+    "cost": null
+   }
+  ],
+  "dropped": [],
+  "clashes": []
+ },
+ "plan": {
+  "has_plan": true,
+  "name": "Save",
+  "note": "",
+  "players": [
+   {
+    "player": "GO Top",
+    "role": "top",
+    "has_pool": true,
+    "cells": [
+     {
+      "game": 3,
+      "state": "planned",
+      "champion": "Fiora",
+      "tier": "playable",
+      "open_share": 0.707,
+      "comfort": {
+       "median": 2.0,
+       "p10": 2.0,
+       "p90": 2.0,
+       "short_share": 0.0
+      }
+     },
+     {
+      "game": 4,
+      "state": "planned",
+      "champion": "Malphite",
+      "tier": "playable",
+      "open_share": 0.828,
+      "comfort": {
+       "median": 2.0,
+       "p10": 1.0,
+       "p90": 2.0,
+       "short_share": 0.209
+      }
+     },
+     {
+      "game": 5,
+      "state": "planned",
+      "champion": "Aatrox",
+      "tier": "comfort",
+      "open_share": 0.579,
+      "comfort": {
+       "median": 2.0,
+       "p10": 1.0,
+       "p90": 2.0,
+       "short_share": 0.326
+      }
+     }
+    ],
+    "backups": [
+     {
+      "champion": "Irelia",
+      "tier": "comfort",
+      "games": null
+     },
+     {
+      "champion": "Kayle",
+      "tier": "emergency",
+      "games": null
+     },
+     {
+      "champion": "Ryze",
+      "tier": "emergency",
+      "games": null
+     }
+    ],
+    "more": 1
+   },
+   {
+    "player": "GO Jungle",
+    "role": "jungle",
+    "has_pool": true,
+    "cells": [
+     {
+      "game": 3,
+      "state": "planned",
+      "champion": "Viego",
+      "tier": "playable",
+      "open_share": 0.871,
+      "comfort": {
+       "median": 2.0,
+       "p10": 2.0,
+       "p90": 2.0,
+       "short_share": 0.0
+      }
+     },
+     {
+      "game": 4,
+      "state": "planned",
+      "champion": "Briar",
+      "tier": "playable",
+      "open_share": 0.772,
+      "comfort": {
+       "median": 2.0,
+       "p10": 2.0,
+       "p90": 2.0,
+       "short_share": 0.06
+      }
+     },
+     {
+      "game": 5,
+      "state": "planned",
+      "champion": "Rengar",
+      "tier": "comfort",
+      "open_share": 0.548,
+      "comfort": {
+       "median": 2.0,
+       "p10": 1.0,
+       "p90": 2.0,
+       "short_share": 0.149
+      }
+     }
+    ],
+    "backups": [
+     {
+      "champion": "Talon",
+      "tier": "comfort",
+      "games": null
+     },
+     {
+      "champion": "Udyr",
+      "tier": "playable",
+      "games": null
+     },
+     {
+      "champion": "Nunu & Willump",
+      "tier": "emergency",
+      "games": null
+     }
+    ],
+    "more": 1
+   },
+   {
+    "player": "GO Mid",
+    "role": "mid",
+    "has_pool": true,
+    "cells": [
+     {
+      "game": 3,
+      "state": "planned",
+      "champion": "Diana",
+      "tier": "playable",
+      "open_share": 0.802,
+      "comfort": {
+       "median": 3.0,
+       "p10": 3.0,
+       "p90": 3.0,
+       "short_share": 0.0
+      }
+     },
+     {
+      "game": 4,
+      "state": "planned",
+      "champion": "Anivia",
+      "tier": "playable",
+      "open_share": 0.822,
+      "comfort": {
+       "median": 3.0,
+       "p10": 2.0,
+       "p90": 3.0,
+       "short_share": 0.0
+      }
+     },
+     {
+      "game": 5,
+      "state": "planned",
+      "champion": "Neeko",
+      "tier": "comfort",
+      "open_share": 0.501,
+      "comfort": {
+       "median": 3.0,
+       "p10": 2.0,
+       "p90": 3.0,
+       "short_share": 0.0
+      }
+     }
+    ],
+    "backups": [
+     {
+      "champion": "Aurora",
+      "tier": "comfort",
+      "games": null
+     },
+     {
+      "champion": "Zoe",
+      "tier": "playable",
+      "games": null
+     },
+     {
+      "champion": "Cho'Gath",
+      "tier": "emergency",
+      "games": null
+     }
+    ],
+    "more": 2
+   },
+   {
+    "player": "GO Bot",
+    "role": "bot",
+    "has_pool": true,
+    "cells": [
+     {
+      "game": 3,
+      "state": "planned",
+      "champion": "Ashe",
+      "tier": "playable",
+      "open_share": 0.79,
+      "comfort": {
+       "median": 1.0,
+       "p10": 1.0,
+       "p90": 1.0,
+       "short_share": 1.0
+      }
+     },
+     {
+      "game": 4,
+      "state": "planned",
+      "champion": "Xayah",
+      "tier": "emergency",
+      "open_share": 0.951,
+      "comfort": {
+       "median": 1.0,
+       "p10": 1.0,
+       "p90": 1.0,
+       "short_share": 1.0
+      }
+     },
+     {
+      "game": 5,
+      "state": "planned",
+      "champion": "Lucian",
+      "tier": "comfort",
+      "open_share": 0.303,
+      "comfort": {
+       "median": 1.0,
+       "p10": 1.0,
+       "p90": 1.0,
+       "short_share": 1.0
+      }
+     }
+    ],
+    "backups": [
+     {
+      "champion": "Ezreal",
+      "tier": "emergency",
+      "games": null
+     },
+     {
+      "champion": "Smolder",
+      "tier": "emergency",
+      "games": null
+     }
+    ],
+    "more": 0
+   },
+   {
+    "player": "GO Support",
+    "role": "support",
+    "has_pool": true,
+    "cells": [
+     {
+      "game": 3,
+      "state": "planned",
+      "champion": "Karma",
+      "tier": "playable",
+      "open_share": 0.867,
+      "comfort": {
+       "median": 1.0,
+       "p10": 1.0,
+       "p90": 1.0,
+       "short_share": 1.0
+      }
+     },
+     {
+      "game": 4,
+      "state": "planned",
+      "champion": "Pantheon",
+      "tier": "playable",
+      "open_share": 0.819,
+      "comfort": {
+       "median": 1.0,
+       "p10": 1.0,
+       "p90": 1.0,
+       "short_share": 1.0
+      }
+     },
+     {
+      "game": 5,
+      "state": "planned",
+      "champion": "Amumu",
+      "tier": "comfort",
+      "open_share": 0.583,
+      "comfort": {
+       "median": 1.0,
+       "p10": 1.0,
+       "p90": 1.0,
+       "short_share": 1.0
+      }
+     }
+    ],
+    "backups": [
+     {
+      "champion": "Gragas",
+      "tier": "playable",
+      "games": null
+     },
+     {
+      "champion": "Zyra",
+      "tier": "playable",
+      "games": null
+     },
+     {
+      "champion": "Lux",
+      "tier": "emergency",
+      "games": null
+     }
+    ],
+    "more": 1
+   }
+  ],
+  "games": [
+   3,
+   4,
+   5
+  ],
+  "warnings": [
+   "GO Bot: the reserve of 2 cannot be met; the plan keeps 1.",
+   "GO Support: the reserve of 2 cannot be met; the plan keeps 1."
+  ]
+ },
+ "built": {
+  "on": "DATE",
+  "ruleset": "hard_fearless",
+  "win_model": "MODEL",
+  "data_source": {
+   "label": "generated",
+   "seed": 7,
+   "text": "Generated sample data. Not real match data."
+  },
+  "since": null,
+  "patches": [
+   "sample-1",
+   "sample-3"
+  ],
+  "dates": [
+   "2026-09-02",
+   "2026-11-24"
+  ],
+  "min_sample": 5,
+  "label": "Sample: Games 1-2 replayed from generated series gen-7-021",
+  "forecast": {
+   "seed": 1,
+   "runs": 1000,
+   "threshold": 2
+  },
+  "deny": {
+   "seed": 1,
+   "runs": 400
+  },
+  "pools": [
+   "generated"
+  ]
+ }
+}

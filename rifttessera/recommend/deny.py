@@ -79,8 +79,11 @@ def deny_recommendations(series: Series, ruleset: RuleSet, us: str, pools: Mappi
                          champions: ChampionList, dna: DraftDNA | None = None, shift: ShiftMap | None = None,
                          seed: int = 1, runs: int = 400, shortlist: int = 8, top: int = 5, threshold: int = 2,
                          win_points_pick: Mapping[str, float] | None = None,
-                         win_points_ban: Mapping[str, float] | None = None) -> DenyResult:
-    """`win_points_*`: F4 change in our win estimate if we place that champion now (only when it is our turn)."""
+                         win_points_ban: Mapping[str, float] | None = None,
+                         keep: frozenset[tuple[str, str]] = frozenset()) -> DenyResult:
+    """`win_points_*`: F4 change in our win estimate if we place that champion now (only when it is our turn).
+
+    `keep` holds (kind, champion) pairs to report even when they rank below the top, such as pinned ones."""
     them = series.opponent_of(us)
     mode = ruleset.require("fearless_mode")
     n, game = target_game(series)
@@ -118,7 +121,8 @@ def deny_recommendations(series: Series, ruleset: RuleSet, us: str, pools: Mappi
             r = pick_rate.get(c)
             return TIER_WEIGHT[best.tier] * (0.5 + (r.value or 0.0 if r else 0.0))
 
-        cands = sorted(open_for_us, key=lambda c: (-prelim(c), c))[:shortlist]
+        ranked = sorted(open_for_us, key=lambda c: (-prelim(c), c))
+        cands = ranked[:shortlist] + [c for c in ranked[shortlist:] if ("pick", c) in keep]
         teams = (series.team(us), series.team(them))
         # Simulate from the open game itself: its picks so far are locked, and the players who
         # made them do not pick again in it. Compare the starts of the later games.
@@ -186,7 +190,7 @@ def deny_recommendations(series: Series, ruleset: RuleSet, us: str, pools: Mappi
                                          "pick_rate": None if r is None else {"count": r.count, "total": r.total},
                                          "worst": worst, "cost_to_us": mine[0].player if mine else None}))
         picks.sort(key=lambda x: (-x.score, x.champion))
-        picks = picks[:top]
+        picks = picks[:top] + [p for p in picks[top:] if ("pick", p.champion) in keep]
 
     # ---------- bans for this game ----------
     bans: list[Recommendation] = []
@@ -208,7 +212,7 @@ def deny_recommendations(series: Series, ruleset: RuleSet, us: str, pools: Mappi
         scored.append((round((r.value or 0) * (0.5 + tier_w), 4), c, r, use_game, r_game, owners))
     scored.sort(key=lambda x: (-x[0], x[1]))
     pick_names = {p.champion for p in picks}
-    for score, c, r, use_game, r_game, owners in scored[:top]:
+    for score, c, r, use_game, r_game, owners in scored[:top] + [x for x in scored[top:] if ("ban", x[1]) in keep]:
         where = f"in Game {n}" if use_game else "across all games"
         evidence = [f"{them} picked it {where}: {_rate_text(r, min_sample)}"]
         if r_game is not None and not use_game:

@@ -1,0 +1,218 @@
+// Series Budget (F7): compare two champion plans for a Fearless series. All planning happens on the server.
+import { $, api, fill, h, linkPages, plural, post, sourceLine, toast } from "./common.js";
+const params = new URLSearchParams(location.search);
+const st = {
+    root: params.get("series") ?? "demo",
+    sides: [params.get("a"), params.get("b")],
+    series: [],
+    plans: new Map(),
+    busy: false,
+};
+const branches = () => st.series.filter(s => s.root === st.root && s.mode === "plan");
+const pct = (x) => `${Math.round(x * 100)}%`;
+function syncUrl() {
+    const q = new URLSearchParams({ series: st.root });
+    if (st.sides[0])
+        q.set("a", st.sides[0]);
+    if (st.sides[1])
+        q.set("b", st.sides[1]);
+    history.replaceState(null, "", `/budget?${q}`);
+    linkPages(st.root);
+}
+async function refresh() {
+    st.series = await api("/api/series");
+    const roots = st.series.filter(s => s.mode !== "plan");
+    const asked = st.series.find(s => s.id === st.root);
+    if (asked?.mode === "plan" && !st.sides.includes(asked.id))
+        st.sides[1] = asked.id; // a link to a plan shows that plan
+    if (!roots.some(r => r.id === st.root))
+        st.root = st.series.find(s => s.id === st.root)?.root ?? roots[0].id;
+    const ids = branches().map(b => b.id);
+    const valid = (id) => id !== null && (id === st.root || ids.includes(id));
+    // By default compare the two newest plans, or the newest with no plan at all.
+    if (!valid(st.sides[0]))
+        st.sides[0] = ids.length > 1 ? ids[ids.length - 2] : st.root;
+    if (!valid(st.sides[1]) || st.sides[1] === st.sides[0])
+        st.sides[1] = ids.filter(i => i !== st.sides[0]).pop() ?? null;
+    fill($("root-select"), ...roots.map(r => h("option", { value: r.id, selected: r.id === st.root }, `${r.id} · ${r.teams.join(" vs ")} · ${r.format.toUpperCase()}`)));
+    syncUrl();
+    await loadPlans();
+}
+async function loadPlans() {
+    const el = $("plans");
+    el.classList.add("busy");
+    try {
+        for (const id of new Set(st.sides.filter((x) => x !== null)))
+            st.plans.set(id, await api(`/api/series/${encodeURIComponent(id)}/budget`));
+        render();
+    }
+    catch (e) {
+        fill(el, h("p", { class: "note" }, e.message));
+    }
+    finally {
+        el.classList.remove("busy");
+    }
+}
+/** Run one change to a plan and show the result. */
+async function change(fn, ok) {
+    if (st.busy)
+        return;
+    st.busy = true;
+    $("plans").classList.add("busy");
+    try {
+        const p = await fn();
+        st.plans.set(p.id, p);
+        if (ok)
+            toast(ok, true);
+    }
+    catch (e) {
+        toast(e.message);
+    }
+    finally {
+        st.busy = false;
+        $("plans").classList.remove("busy");
+        render(); // also puts a refused choice back
+    }
+}
+// ---------- render ----------
+function render() {
+    const plans = st.sides.map(id => (id ? st.plans.get(id) : undefined));
+    const first = plans[0] ?? plans[1];
+    if (first) {
+        $("source-banner").textContent = sourceLine(first.data_source);
+        $("foot").textContent = `Forecast: ${first.runs.toLocaleString()} runs, seed ${first.seed}. A player is short when their median comfort count is below ${first.threshold}.`;
+    }
+    fill($("plans"), ...plans.map((p, i) => (p ? planCard(p, i, plans[1 - i]) : emptyCard(first))));
+}
+function emptyCard(other) {
+    return h("section", { class: "bp-card empty" }, h("h2", {}, "No plan yet"), h("p", { class: "muted" }, other ? `Plan ${other.team}'s picks for Games ${other.start} to ${other.last}, then compare it with going in without a plan.` : "Create a plan to compare."), h("button", { class: "btn primary", type: "button", onclick: newPlan }, "New plan"));
+}
+function planCard(p, side, other) {
+    const isPlan = p.mode === "plan";
+    const pick = h("select", { "aria-label": `Plan on side ${side ? "B" : "A"}`, onchange: (ev) => {
+            const id = ev.target.value;
+            if (id === st.sides[1 - side])
+                st.sides[1 - side] = st.sides[side];
+            st.sides[side] = id;
+            syncUrl();
+            void loadPlans();
+        } }, h("option", { value: st.root, selected: p.id === st.root }, "No plan (live series)"), ...branches().map(b => h("option", { value: b.id, selected: b.id === p.id }, b.name || b.id)));
+    const games = Array.from({ length: p.last - p.start + 1 }, (_, i) => p.start + i);
+    return h("section", { class: `bp-card ${isPlan ? "plan" : "live"}`, "aria-label": p.name }, h("div", { class: "bp-head" }, h("span", { class: "bp-side" }, side ? "B" : "A"), pick, h("span", { class: "bp-actions" }, isPlan ? h("button", { class: "linkish", type: "button", onclick: () => replan(p) }, "Suggest again") : null, isPlan ? h("button", { class: "linkish", type: "button", onclick: () => editText(p) }, "Name and note") : null, h("a", { class: "linkish", href: `/?series=${encodeURIComponent(p.id)}` }, "Draft Room"), h("a", { class: "linkish", href: `/prep?series=${encodeURIComponent(p.root)}&plan=${isPlan ? encodeURIComponent(p.id) : "none"}` }, "Prep sheet"), isPlan ? h("button", { class: "linkish danger", type: "button", onclick: () => void remove(p) }, "Delete") : null)), p.note ? h("p", { class: "bp-note" }, p.note) : null, ...p.conflicts.map(c => h("p", { class: "note small" }, `Plan no longer works. ${c}`)), ...p.notes.map(n => h("p", { class: "note small" }, n)), summary(p, other), h("div", { class: "bp-scroll" }, h("table", { class: "data bp-table" }, h("thead", {}, h("tr", {}, h("th", {}, "Player"), p.start > 1 ? h("th", {}, "Played") : null, ...games.map(g => h("th", {}, `Game ${g}`)))), h("tbody", {}, ...p.players.map(r => h("tr", {}, h("th", { scope: "row" }, r.player, h("div", { class: "fc-role" }, r.role)), p.start > 1 ? h("td", { class: "bp-past" }, ...r.cells.filter(c => c.state === "played").map(c => h("div", {}, `G${c.game} ${c.champion ?? "—"}`))) : null, ...r.cells.filter(c => c.game >= p.start).map(c => planCell(p, r, c))))))), isPlan ? h("div", { class: "bp-objective small" }, h("p", {}, h("strong", {}, "What the planner suggests: "), p.objective.text), h("ul", {}, ...p.objective.constraints.map(c => h("li", {}, c)))) : h("p", { class: "muted small" }, "The same forecast with nobody following a plan: players pick by weight from what is left."));
+}
+function summary(p, other) {
+    const s = p.summary;
+    const list = (xs) => (xs.length ? xs.map(x => `${x.player} from Game ${x.game}`).join(", ") : "Nobody");
+    const better = (mine, theirs, high) => other && theirs !== undefined && mine !== theirs && (high ? mine > theirs : mine < theirs) ? " better" : "";
+    const planned = p.mode === "plan" && s.planned > 0;
+    const otherPlanned = other && other.mode === "plan" && other.summary.planned > 0;
+    const row = (label, value, detail, cls = "") => h("div", { class: `bp-stat${cls}` }, h("span", { class: "bp-k" }, label), h("span", { class: "bp-v" }, value), h("span", { class: "muted small" }, detail));
+    return h("div", { class: "bp-stats" }, row("We run short", s.short_us.length ? `Game ${s.short_us[0].game}` : "Never", list(s.short_us), better(s.short_us.length, other?.summary.short_us.length, false)), row(`${p.them} run short`, s.short_them.length ? `Game ${s.short_them[0].game}` : "Never", list(s.short_them)), row("Plan strength", planned ? s.strength.toFixed(1) : "—", planned ? `of ${s.strength_max.toFixed(0)}, ${s.planned}/${s.slots} picks planned` : "nothing planned", planned && otherPlanned ? better(s.strength, other?.summary.strength, true) : ""), row("Comfort picks denied", planned ? String(s.denies.length) : "—", s.denies.length ? s.denies.map(d => `${d.champion} (G${d.game})`).join(", ") : planned ? "none before the last game" : "nothing planned"));
+}
+function planCell(p, r, c) {
+    const k = c.comfort;
+    const heat = k ? (k.median < p.threshold ? "h-short" : k.median === p.threshold ? "h-thin" : "h-ok") : "";
+    const left = k ? h("div", { class: `bp-left ${heat}`, title: `${r.player} at the start of Game ${c.game}: median ${k.median} comfort picks, 10th to 90th percentile ${k.p10} to ${k.p90}. Short in ${pct(k.short_share)} of runs.` }, `${k.median} left`, h("span", { class: "hc-range" }, `${k.p10}–${k.p90}`)) : null;
+    if (c.state === "picked")
+        return h("td", { class: "bp-cell" }, h("strong", {}, c.champion), h("div", { class: "muted small" }, "picked"), left);
+    if (p.mode !== "plan")
+        return h("td", { class: "bp-cell" }, r.has_pool ? left : h("span", { class: "muted small" }, "no pool"));
+    const used = new Map();
+    for (const q of p.players)
+        for (const x of q.cells)
+            if (x.champion && x.state === "planned" && !(q === r && x.game === c.game))
+                used.set(x.champion, `${q.player}, Game ${x.game}`);
+    const group = (tier) => {
+        const xs = r.options.filter(o => o.tier === tier);
+        return xs.length ? h("optgroup", { label: tier }, ...xs.map(o => {
+            const why = o.blocked[String(c.game)] ? "gone" : used.get(o.champion);
+            return h("option", { value: o.champion, selected: o.champion === c.champion, disabled: !!why && o.champion !== c.champion }, `${o.champion}${o.games !== null ? ` (${plural(o.games, "game")})` : ""}${why ? ` · ${why}` : ""}`);
+        })) : null;
+    };
+    const sel = h("select", { class: `bp-pick t-${(c.tier ?? "none").replace(" ", "-")}`, "aria-label": `${r.player}, Game ${c.game}`,
+        onchange: (ev) => void change(() => post(`/api/series/${encodeURIComponent(p.id)}/budget/pick`, { player: r.player, game: c.game, champion: ev.target.value || null })) }, h("option", { value: "", selected: !c.champion }, "No plan"), c.champion && !r.options.some(o => o.champion === c.champion) ? h("option", { value: c.champion, selected: true }, c.champion) : null, group("comfort"), group("playable"), group("emergency"));
+    const meta = c.state === "conflict" ? h("div", { class: "note small" }, "gone")
+        : c.champion ? h("div", { class: "muted small" }, `${c.tier} · ${c.open_share === null ? "" : `${pct(c.open_share)} open`}`, c.denies.length ? h("div", { class: "bp-deny", title: `A comfort pick of ${c.denies.join(", ")}` }, `denies ${c.denies.join(", ")}`) : null)
+            : null;
+    return h("td", { class: "bp-cell" }, sel, meta, left);
+}
+// ---------- dialogs ----------
+function dialog(title, body, submit, onSubmit) {
+    const dlg = $("dlg");
+    const form = h("form", { method: "dialog" }, h("h2", {}, title), ...body, h("div", { class: "actions" }, h("button", { class: "btn ghost", type: "button", onclick: () => dlg.close() }, "Cancel"), h("button", { class: "btn primary", type: "submit" }, submit)));
+    form.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        try {
+            await onSubmit(new FormData(form));
+            dlg.close();
+        }
+        catch (e) {
+            toast(e.message);
+        }
+    });
+    fill(dlg, form);
+    dlg.showModal();
+}
+const field = (label, control) => h("label", { class: "field" }, h("span", {}, label), control);
+const reserveField = (value = 2) => field("Comfort picks to keep for the last game", h("select", { name: "reserve" }, ...[0, 1, 2, 3, 4].map(n => h("option", { value: n, selected: n === value }, n === 0 ? "0 (use the best now)" : `${n} per player`))));
+const denyField = (value = 0) => field("Take the opponent's comfort picks", h("select", { name: "deny" }, ...[[0, "Ignore"], [0.5, "Prefer them"], [1, "Prefer them strongly"]].map(([v, t]) => h("option", { value: v, selected: v === value }, t))));
+const goal = (fd) => ({ reserve: Number(fd.get("reserve")), deny: Number(fd.get("deny")) });
+function newPlan() {
+    const live = st.series.find(s => s.id === st.root);
+    if (!live)
+        return;
+    const n = live.games;
+    const from = Array.from({ length: n + 1 }, (_, i) => n - i);
+    dialog("New plan", [
+        field("Name", h("input", { type: "text", name: "name", maxlength: 60, placeholder: "e.g. Save for Game 5" })),
+        field("Start from", h("select", { name: "upto" }, ...from.map(g => h("option", { value: g }, g === n ? "Where the series is now" : g === 0 ? "The start of the series" : `After Game ${g}`)))),
+        h("div", { class: "row" }, reserveField(), denyField()),
+        field("Note (optional)", h("textarea", { name: "note", maxlength: 500 })),
+    ], "Create plan", async (fd) => {
+        const v = await post(`/api/series/${encodeURIComponent(st.root)}/branch`, { upto_game: Number(fd.get("upto")), name: fd.get("name"), note: fd.get("note"), suggest: goal(fd) });
+        // Keep an existing plan on side A and show the new one beside it.
+        if (st.sides[1] && st.sides[1] !== st.root)
+            st.sides[0] = st.sides[1];
+        st.sides[1] = v.series.id;
+        await refresh();
+        toast("Plan created. The live series is unchanged.", true);
+    });
+}
+function replan(p) {
+    dialog(`Suggest picks for ${p.name}`, [
+        h("p", { class: "muted small" }, "This replaces the picks planned in this plan."),
+        h("div", { class: "row" }, reserveField(p.objective.reserve), denyField(p.objective.deny)),
+    ], "Suggest", async (fd) => {
+        await change(() => post(`/api/series/${encodeURIComponent(p.id)}/budget/suggest`, goal(fd)), "Plan updated.");
+    });
+}
+function editText(p) {
+    dialog("Name and note", [
+        field("Name", h("input", { type: "text", name: "name", required: true, maxlength: 60, value: p.name })),
+        field("Note", h("textarea", { name: "note", maxlength: 500 }, p.note)),
+    ], "Save", async (fd) => {
+        await api(`/api/series/${encodeURIComponent(p.id)}/budget`, { method: "PUT", body: JSON.stringify({ name: fd.get("name"), note: fd.get("note") }) });
+        await refresh();
+    });
+}
+async function remove(p) {
+    if (!confirm(`Delete the plan "${p.name}"? The live series and other plans are not affected.`))
+        return;
+    try {
+        await api(`/api/series/${encodeURIComponent(p.id)}`, { method: "DELETE" });
+        st.plans.delete(p.id);
+        st.sides = st.sides.map(x => (x === p.id ? null : x));
+        await refresh();
+        toast("Plan deleted.", true);
+    }
+    catch (e) {
+        toast(e.message);
+    }
+}
+$("btn-new-plan").addEventListener("click", newPlan);
+$("root-select").addEventListener("change", ev => {
+    st.root = ev.target.value;
+    st.sides = [null, null];
+    void refresh().catch(e => toast(e.message));
+});
+refresh().catch(e => toast(`Could not load the plans: ${e.message}`));

@@ -1,5 +1,5 @@
-"""Rift Tessera web app: a thin JSON API over the rifttessera library, plus the Draft Room
-and Scouting pages.
+"""Rift Tessera web app: a thin JSON API over the rifttessera library, plus the Draft Room,
+Series Budget, Scouting and Prep Sheet pages.
 
 Run: uvicorn app.main:app --reload   (then open http://127.0.0.1:8000)
 
@@ -10,6 +10,8 @@ built (python -m rifttessera.data.grid). Otherwise it uses generated sample data
 from __future__ import annotations
 
 import threading
+from dataclasses import replace
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -23,8 +25,10 @@ from rifttessera.data import sample as sample_module
 from rifttessera.forecast.simulate import run_forecast
 from rifttessera.model.live import live_estimate
 from rifttessera.model.win import WinModel, train as train_win_model
+from rifttessera.prepsheet.sheet import prep_sheet
+from rifttessera.recommend.budget import Budget, BudgetError, Objective, budget_view, check_pick, situation, suggest_picks
 from rifttessera.recommend.deny import deny_recommendations
-from rifttessera.scouting.common import DEFAULT_MIN_SAMPLE
+from rifttessera.scouting.common import DEFAULT_MIN_SAMPLE, Filter
 from rifttessera.scouting.shift import shift_map
 from rifttessera.scouting.tendencies import draft_dna
 from rifttessera.scouting.view import dna_view, filter_options, forecast_view, make_filter, shift_view
@@ -50,6 +54,9 @@ class AppState:
         self.labels: dict[str, str] = {}
         self.forecasts: dict[tuple, dict[str, Any]] = {}
         self.denies: dict[tuple, dict[str, Any]] = {}
+        self.budgets: dict[str, Budget] = {}  # plan branch -> its champion budget (F7)
+        self.roots: dict[str, str] = {}       # plan branch -> the live series it came from
+        self.budget_views: dict[tuple, dict[str, Any]] = {}
         self.win: WinModel | None = None
         self.win_error = ""
         try:
@@ -125,7 +132,7 @@ def _run(fn, *args, **kwargs):
             return fn(*args, **kwargs)
         except SeriesNotFound as e:
             raise HTTPException(status_code=404, detail=str(e)) from None
-        except (SeriesError, RuleSetError) as e:
+        except (SeriesError, RuleSetError, BudgetError) as e:
             raise HTTPException(status_code=409, detail=str(e)) from None
         except KeyError as e:
             raise HTTPException(status_code=404, detail=f"not found: {e.args[0]}") from None
@@ -158,6 +165,16 @@ def index() -> FileResponse:
     return FileResponse(STATIC / "index.html")
 
 
+@app.get("/budget", include_in_schema=False)
+def budget_page() -> FileResponse:
+    return FileResponse(STATIC / "budget.html")
+
+
+@app.get("/prep", include_in_schema=False)
+def prep_page() -> FileResponse:
+    return FileResponse(STATIC / "prep.html")
+
+
 @app.get("/scout", include_in_schema=False)
 def scout_page() -> FileResponse:
     return FileResponse(STATIC / "scout.html")
@@ -185,7 +202,9 @@ def list_series() -> list[dict[str, Any]]:
         for s in state.service.all():
             sid = s.id
             out.append({"id": sid, "format": s.format, "mode": s.mode, "teams": list(s.team_names),
-                        "ruleset": s.ruleset_name, "games": len(s.games), "label": state.labels.get(sid, "")})
+                        "ruleset": s.ruleset_name, "games": len(s.games), "label": state.labels.get(sid, ""),
+                        "root": state.roots.get(sid, sid),
+                        "name": state.budgets[sid].name if sid in state.budgets else ""})
         return out
 
 
@@ -279,8 +298,16 @@ def start(series_id: str, body: StartGame) -> dict[str, Any]:
     return _view(series_id, g.number)
 
 
+class Suggest(BaseModel):
+    reserve: int = Field(default=2, ge=0, le=4)
+    deny: float = Field(default=0.0, ge=0, le=1)
+
+
 class Branch(BaseModel):
     upto_game: int = Field(ge=0, le=5)
+    name: str = Field(default="", max_length=60)
+    note: str = Field(default="", max_length=500)
+    suggest: Suggest | None = None  # also fill the budget (F7)
 
 
 @app.post("/api/series/{series_id}/branch")
@@ -293,13 +320,115 @@ def branch(series_id: str, body: Branch) -> dict[str, Any]:
         _run(state.service.branch, series_id, new_id, body.upto_game, ACTOR)
         state.us[new_id] = state.us.get(series_id) or _run(state.service.get, series_id).team_a.name
         state.labels[new_id] = f"Plan branch of {series_id} after Game {body.upto_game}"
+        state.roots[new_id] = state.roots.get(series_id, series_id)
+        parent = state.budgets.get(series_id)
+        name = body.name.strip() or f"Plan {n}"
+        state.budgets[new_id] = (replace(parent, name=name, note=body.note.strip()) if parent
+                                 else Budget(state.us[new_id], name, body.note.strip()))
+        if body.suggest:
+            try:
+                _suggest(new_id, body.suggest)
+            except HTTPException:  # nothing to plan: leave no half-made branch behind
+                delete(new_id)
+                raise
         return _view(new_id, None)
 
 
 @app.delete("/api/series/{series_id}")
 def delete(series_id: str) -> dict[str, str]:
-    _run(state.service.delete, series_id, ACTOR)
+    with state.lock:
+        _run(state.service.delete, series_id, ACTOR)
+        for d in (state.budgets, state.roots, state.labels, state.us):
+            d.pop(series_id, None)
     return {"deleted": series_id}
+
+
+# ----- series champion budget (F7) -----
+
+def _plan(series_id: str) -> Budget:
+    """The branch's budget. The live record has none, so it can never be changed by planning."""
+    s = _run(state.service.get, series_id)
+    if s.mode != "plan" or series_id not in state.budgets:
+        raise HTTPException(status_code=409, detail="Plans live in branches. Create a plan from this series first.")
+    return state.budgets[series_id]
+
+
+def _situation(series_id: str, team: str):
+    return _run(situation, _run(state.service.get, series_id), state.service.ruleset(series_id), team)
+
+
+def _suggest(series_id: str, body: Suggest) -> None:
+    b = _plan(series_id)
+    objective = Objective(body.reserve, body.deny)
+    picks, notes = _run(suggest_picks, _situation(series_id, b.team), state.pools, objective)
+    state.budgets[series_id] = replace(b, objective=objective, picks=picks, notes=tuple(notes))
+    state.service.log.append(series_id, "budget", f"Planned {sum(map(len, picks.values()))} picks "
+                             f"(reserve {body.reserve}, deny weight {body.deny:g})", ACTOR)
+
+
+def _budget_view(series_id: str, b: Budget) -> dict[str, Any]:
+    """This budget checked against this series as it stands now."""
+    s = _run(state.service.get, series_id)
+    sit = _situation(series_id, b.team)
+    key = (series_id, s, b.team, repr(b), tuple(sorted(state.pools.items())))
+    if key not in state.budget_views:
+        if len(state.budget_views) > 64:
+            state.budget_views.clear()
+        state.budget_views[key] = _run(budget_view, sit, b, state.pools)
+    return state.budget_views[key]
+
+
+@app.get("/api/series/{series_id}/budget")
+def budget(series_id: str) -> dict[str, Any]:
+    """A plan branch's champion budget. For a live series: the same forecast with no plan, to compare with."""
+    with state.lock:
+        s = _run(state.service.get, series_id)
+        b = state.budgets.get(series_id) or Budget(state.us.get(series_id) or s.team_a.name, "No plan")
+        return {**_budget_view(series_id, b), "id": series_id, "mode": s.mode, "root": state.roots.get(series_id, series_id),
+                "format": s.format, "ruleset": s.ruleset_name, "wins": state.service.wins(series_id),
+                "data_source": state.data.info()}
+
+
+@app.post("/api/series/{series_id}/budget/suggest")
+def budget_suggest(series_id: str, body: Suggest) -> dict[str, Any]:
+    with state.lock:
+        _suggest(series_id, body)
+        return budget(series_id)
+
+
+class PlanPick(BaseModel):
+    player: str
+    game: int = Field(ge=1, le=5)
+    champion: str | None = None  # null clears the slot
+
+
+@app.post("/api/series/{series_id}/budget/pick")
+def budget_pick(series_id: str, body: PlanPick) -> dict[str, Any]:
+    with state.lock:
+        b = _plan(series_id)
+        champion = None
+        if body.champion:
+            champion = state.service.champions.match(body.champion)
+            if champion is None:
+                raise HTTPException(status_code=409, detail=f"{body.champion!r} is not in the champion list")
+            _run(check_pick, _situation(series_id, b.team), b, body.player, body.game, champion)
+        state.budgets[series_id] = b.with_pick(body.player, body.game, champion)
+        state.service.log.append(series_id, "budget", f"Game {body.game}, {body.player}: " +
+                                 (f"planned {champion}" if champion else "cleared"), ACTOR)
+        return budget(series_id)
+
+
+class PlanText(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    note: str = Field(default="", max_length=500)
+
+
+@app.put("/api/series/{series_id}/budget")
+def budget_text(series_id: str, body: PlanText) -> dict[str, Any]:
+    with state.lock:
+        b = _plan(series_id)
+        state.budgets[series_id] = replace(b, name=body.name.strip() or b.name, note=body.note.strip())
+        return budget(series_id)
 
 
 @app.get("/api/series/{series_id}/log")
@@ -399,23 +528,32 @@ def forecast(us: str | None = None, them: str | None = None, series: str | None 
 def deny(series_id: str, us: str | None = None, seed: int = Query(default=1, ge=0, le=2**31 - 1),
          runs: int = Query(default=400, ge=100, le=2000)) -> dict[str, Any]:
     """Fearless deny picks and bans for the open (or next) game, from our side of the series."""
+    return _deny(series_id, us, seed, runs)
+
+
+def _known(name: str) -> bool:
+    return any(name in m.team_names for m in state.data.matches)
+
+
+def _deny(series_id: str, us: str | None, seed: int = 1, runs: int = 400, flt: Filter = Filter(),
+          keep: frozenset[tuple[str, str]] = frozenset()) -> dict[str, Any]:
     view = _view(series_id, None, us)
     with state.lock:
         s = state.service.get(series_id)
         perspective = state.us[series_id]
         them = s.opponent_of(perspective)
-        key = (series_id, perspective, seed, runs, s.games, tuple(sorted(state.pools.items())))
+        key = (series_id, perspective, seed, runs, flt, keep, s.games, tuple(sorted(state.pools.items())))
         if key not in state.denies:
-            known = {t.name for m in state.data.matches for t in (m.team_a, m.team_b)}
-            dna = draft_dna(state.data.matches, them) if them in known else None
-            sm = shift_map(state.data.matches, them) if them in known else None
+            known = _known(them)
+            dna = draft_dna(state.data.matches, them, flt) if known else None
+            sm = shift_map(state.data.matches, them, flt) if known else None
             cs = view["current_step"]
             ours_now = bool(cs) and cs["team"] == perspective
             w = view["win"]
             points = ({c: v["points_for_acting"] for c, v in w["candidates"].items()}
                       if ours_now and w.get("available") else {})
             r = _run(deny_recommendations, s, state.service.ruleset(series_id), perspective, state.pools,
-                     state.service.champions, dna, sm, seed=seed, runs=runs,
+                     state.service.champions, dna, sm, seed=seed, runs=runs, keep=keep,
                      win_points_pick=points if cs and cs["phase"] == "pick" else None,
                      win_points_ban=points if cs and cs["phase"] == "ban" else None)
             if len(state.denies) > 64:
@@ -433,6 +571,56 @@ def deny(series_id: str, us: str | None = None, seed: int = Query(default=1, ge=
 def _rec(x) -> dict[str, Any]:
     return {"kind": x.kind, "champion": x.champion, "score": x.score, "headline": x.headline,
             "evidence": list(x.evidence), "low_sample": x.low_sample}
+
+
+# ----- prep sheet (F11) -----
+
+@app.get("/api/series/{series_id}/prep")
+def prep(series_id: str, plan: str | None = None, pin: list[str] = Query(default=[], max_length=20),
+         since: date | None = None) -> dict[str, Any]:
+    """One-page brief for the live series: scouting, forecast, pinned moves and a champion budget.
+
+    `plan` is a plan branch of this series; its picks are checked against the live series as it is now.
+    `pin` repeats, as "pick:Vi" or "ban:Ashe" (pins are kept in the browser).
+    """
+    with state.lock:
+        s = _run(state.service.get, series_id)
+        if s.mode == "plan":  # a plan's sheet is the sheet of its live series with that plan chosen
+            series_id, plan = state.roots.get(series_id, series_id), plan or series_id
+            s = _run(state.service.get, series_id)
+        chosen = None
+        if plan:
+            if plan not in state.budgets or state.roots.get(plan) != series_id:
+                raise HTTPException(status_code=404, detail=f"{plan!r} is not a plan of {series_id!r}")
+            chosen = state.budgets[plan]
+        us = chosen.team if chosen else state.us.get(series_id) or s.team_a.name
+        them = s.opponent_of(us)
+        flt = make_filter(None, since.isoformat() if since else None, None)
+        before = state.us.get(series_id)
+        try:
+            pinned = frozenset((k, c) for k, _, c in (p.partition(":") for p in pin))
+            moves = _deny(series_id, us, flt=flt, keep=pinned)
+        finally:  # reading a sheet must not change whose side the Draft Room shows
+            if before is None:
+                state.us.pop(series_id, None)
+            else:
+                state.us[series_id] = before
+        budget_data, why = None, ""
+        try:
+            budget_data = _budget_view(series_id, chosen or Budget(us, "No plan"))
+        except HTTPException as e:
+            why = str(e.detail)
+        matches = state.data.matches
+        known = _known(them)
+        return prep_sheet(
+            s, state.service.ruleset(series_id), us, state.pools,
+            dna=draft_dna(matches, them, flt) if known else None,
+            shift=shift_map(matches, them, flt) if known else None,
+            scouted=[m for m in matches if them in m.team_names and flt.keep(m)],
+            deny=moves, budget=budget_data, budget_reason=why, has_plan=chosen is not None, pins=pin,
+            wins=state.service.wins(series_id), built_on=date.today().isoformat(), since=flt.since,
+            win_model=state.win.version if state.win else None, data_source=state.data.info(),
+            label=state.labels.get(series_id, ""))
 
 
 # ----- win model (F4) -----
