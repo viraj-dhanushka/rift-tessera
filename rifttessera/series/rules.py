@@ -105,6 +105,6 @@ def load_ruleset(path: Path | str) -> RuleSet:
 @lru_cache(maxsize=None)
 def builtin_ruleset(name: str) -> RuleSet:
     path = RULESET_DIR / f"{name}.yaml"
-    if not path.exists():
+    if not name.isidentifier() or not path.exists():  # a plain name only: this cache is shared and never emptied
         raise RuleSetError(f"no built-in rule set named {name!r}")
     return load_ruleset(path)

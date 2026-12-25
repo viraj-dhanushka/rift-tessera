@@ -127,3 +127,25 @@ def test_view_is_deterministic(client):
     a = client.get("/api/series/demo?game=2").json()
     b = client.get("/api/series/demo?game=2").json()
     assert a == b
+
+
+def test_redo_is_offered_only_after_an_undo(client):
+    view = client.get("/api/series/demo").json()
+    assert view["game"]["can_redo"] is False
+    champion = first(view, lambda t: t["can_place"])["champion"]
+    assert client.post("/api/series/demo/place", json={"champion": champion}).json()["game"]["can_redo"] is False
+    assert client.post("/api/series/demo/undo", json={}).json()["game"]["can_redo"] is True
+    assert client.post("/api/series/demo/redo", json={}).json()["game"]["can_redo"] is False
+
+
+def test_a_new_plan_does_not_inherit_a_deleted_plans_redo(monkeypatch):
+    monkeypatch.setattr(web, "state", web.AppState(seed=7))
+    c = TestClient(web.app)
+    first = next(t["champion"] for t in c.get("/api/series/demo").json()["grid"] if t["can_place"])
+    c.post("/api/series/demo/place", json={"champion": first})
+    branch = lambda: c.post("/api/series/demo/branch", json={"upto_game": 3}).json()["series"]["id"]
+    a = branch()
+    assert c.post(f"/api/series/{a}/undo", json={}).json()["game"]["can_redo"]
+    assert c.delete(f"/api/series/{a}").status_code == 200
+    b = branch()
+    assert a == b and not c.get(f"/api/series/{b}").json()["game"]["can_redo"]

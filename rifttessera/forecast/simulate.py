@@ -13,6 +13,8 @@ from typing import Iterable, Mapping, Sequence
 from rifttessera.series.models import FORMAT_GAMES, Game, PoolEntry, Team, Tier
 from rifttessera.series.rules import RuleSet
 
+NOTHING: frozenset[str] = frozenset()
+
 
 @dataclass(frozen=True)
 class PickModel:
@@ -128,6 +130,12 @@ def run_forecast(teams: tuple[Team, Team], pools: Mapping[str, Sequence[PoolEntr
     samples: dict[tuple[str, str], dict[int, list[tuple[int, int, bool]]]] = {
         k: {g: [] for g in range(start, max_games + 1)} for k in player_pool}
 
+    # The same for every run, so worked out once: this loop runs millions of times.
+    weights = {k: [(c, model.weight(tier)) for c, tier in entries] for k, entries in player_pool.items()}
+    comfort_of = {k: [c for c, tier in entries if tier is Tier.COMFORT] for k, entries in player_pool.items()}
+    ban_weights = {t.name: _by_champion(x for p in t.players for x in weights[(t.name, p.name)]) for t in teams}
+    slots = [(t, p) for p in range(5) for t in teams]
+
     planned = {(t, g): {c for games in ps.values() for n, c in games.items() if n == g}
                for t, ps in plan.items() for g in range(start, max_games + 1)}
     followed: dict[tuple[str, str, int], int] = {
@@ -143,22 +151,19 @@ def run_forecast(teams: tuple[Team, Team], pools: Mapping[str, Sequence[PoolEntr
             banned_by_them = set(used)
             # Bans: each team bans from what the opponent has left.
             for i, t in enumerate(teams):
-                opp = teams[1 - i]
-                cands = [(c, model.weight(tier)) for p in opp.players
-                         for c, tier in player_pool[(opp.name, p.name)] if c not in locked[opp.name]]
-                keep = planned.get((t.name, g))
-                if keep:  # a team does not ban its own planned picks
-                    cands = [x for x in cands if x[0] not in keep]
+                opp = teams[1 - i].name
+                # A team does not ban its own planned picks.
+                gone = locked[opp] | used | planned.get((t.name, g), NOTHING)
                 n_bans = model.bans_per_team - ((bans_made or {}).get(t.name, 0) if g == start else 0)
-                for c in _sample_without_replacement(rnd, cands, n_bans, used):
-                    used.add(c)
-                    if t.name != track_open:
-                        banned_by_them.add(c)
+                banned = _sample_without_replacement(rnd, [x for x in ban_weights[opp] if x[0] not in gone], n_bans)
+                used.update(banned)
+                if t.name != track_open:
+                    banned_by_them.update(banned)
             for c in tracked:
                 open_count[(c, g)] += c not in taken_by_them and c not in banned_by_them
             picks: list[tuple[str, str]] = []
             out_flags: dict[tuple[str, str], bool] = {}
-            order = [(t, p) for p in range(5) for t in teams]
+            order = slots[:]
             rnd.shuffle(order)
             for t, idx in order:
                 if idx >= len(t.players):
@@ -176,22 +181,22 @@ def run_forecast(teams: tuple[Team, Team], pools: Mapping[str, Sequence[PoolEntr
                     continue
                 if not player_pool[key]:
                     continue
-                cands = [(c, model.weight(tier)) for c, tier in player_pool[key]
-                         if c not in used and c not in locked[t.name]]
+                gone = locked[t.name]
+                cands = [x for x in weights[key] if x[0] not in used and x[0] not in gone]
                 if t.name in plan:
                     saved = {c for n in range(g, max_games + 1) for c in planned[(t.name, n)]}
                     cands = [x for x in cands if x[0] not in saved] or cands
                 out_flags[key] = not cands
                 if cands:
-                    c = _weighted(rnd, cands)
+                    c = cands[_weighted(rnd, cands)][0]
                     used.add(c)
                     picks.append((t.name, c))
             for key, entries in player_pool.items():
                 if not entries:
                     continue
-                team = key[0]
-                comfort = sum(1 for c, tier in entries if tier is Tier.COMFORT and c not in locked[team])
-                total = sum(1 for c, _ in entries if c not in locked[team])
+                gone = locked[key[0]]
+                comfort = len([c for c in comfort_of[key] if c not in gone])
+                total = len([c for c, _ in entries if c not in gone])
                 samples[key][g].append((comfort, total, out_flags.get(key, False)))
             for team, c in picks:
                 if team != track_open and mode == "hard_fearless":
@@ -254,27 +259,26 @@ def _locks_from(played: Sequence[Game], mode: str, names: tuple[str, ...]) -> di
     return locked
 
 
-def _weighted(rnd: random.Random, cands: list[tuple[str, float]]) -> str:
-    x = rnd.random() * sum(w for _, w in cands)
-    for c, w in cands:
+def _weighted(rnd: random.Random, cands: list[tuple[str, float]]) -> int:
+    """The position of a champion drawn at random, in proportion to its weight."""
+    x = rnd.random() * sum([w for _, w in cands])
+    for i, (_, w) in enumerate(cands):
         x -= w
         if x <= 0:
-            return c
-    return cands[-1][0]
+            return i
+    return len(cands) - 1
 
 
-def _sample_without_replacement(rnd, cands, k, exclude) -> list[str]:
-    pool = {}
-    for c, w in cands:
-        if c not in exclude:
-            pool[c] = pool.get(c, 0) + w
-    out = []
-    items = sorted(pool.items())
-    for _ in range(max(0, min(k, len(items)))):
-        c = _weighted(rnd, items)
-        out.append(c)
-        items = [(x, w) for x, w in items if x != c]
-    return out
+def _by_champion(entries: Iterable[tuple[str, float]]) -> list[tuple[str, float]]:
+    """Weights added up per champion, because two players can share one. Sorted by name."""
+    total: dict[str, float] = {}
+    for c, w in entries:
+        total[c] = total.get(c, 0) + w
+    return sorted(total.items())
+
+
+def _sample_without_replacement(rnd: random.Random, items: list[tuple[str, float]], k: int) -> list[str]:
+    return [items.pop(_weighted(rnd, items))[0] for _ in range(max(0, min(k, len(items))))]
 
 
 def _quantile(sorted_vals: list[int], q: float) -> float:

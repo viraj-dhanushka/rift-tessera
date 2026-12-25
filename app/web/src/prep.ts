@@ -14,7 +14,7 @@ interface Sheet {
   shifts: { summary: string[]; series: number; note: string; columns: { number: number; games: number; low_sample: boolean; picks: { champion: string; rate: Rate }[] }[] };
   watch: { targets: Watch[]; risks: Watch[]; note: string };
   moves: { game: number; pinned: boolean; notes: string[]; dropped: string[]; clashes: string[];
-           items: { kind: "pick" | "ban"; champion: string; headline: string; low_sample: boolean; cost: string | null }[] };
+           items: { kind: "pick" | "ban"; champion: string; headline: string; low_sample: boolean }[] };
   plan: { has_plan: boolean; name: string; note: string; games: number[]; players: PlayerPlan[]; warnings: string[] };
   built: { on: string; ruleset: string; win_model: string | null; data_source: DataSource; since: string | null; patches: [string, string] | null;
            dates: [string, string] | null; min_sample: number | null; label: string; pools: string[];
@@ -117,7 +117,7 @@ function render(s: Sheet): void {
       `${s.plan.has_plan ? "If nobody follows a plan" : "Estimates"}: ${s.built.deny.runs} simulated series`, "",
       ...[...s.moves.clashes, ...s.moves.notes].map(x => h("p", { class: "ps-warn" }, x)),
       h("ul", { class: "ps-moves" }, ...s.moves.items.map(m => h("li", {}, h("span", { class: `ps-kind ps-${m.kind}` }, m.kind),
-        h("span", {}, `${m.headline}.`, low(m.low_sample), m.cost ? h("span", { class: "ps-dim" }, ` ${m.cost}.`) : null)))),
+        h("span", {}, `${m.headline}.`, low(m.low_sample))))),
       s.moves.items.length || s.moves.dropped.length ? null : h("p", { class: "ps-none" }, "No moves to recommend."),
       s.moves.dropped.length ? h("p", { class: "ps-warn" }, `Pinned, but no longer possible or no data: ${s.moves.dropped.join(", ")}.`) : null),
     h("div", { class: "ps-cols" },

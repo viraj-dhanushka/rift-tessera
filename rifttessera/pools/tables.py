@@ -23,6 +23,7 @@ MAX_ELEMENTS = 400_000             # XML elements in each part that is read
 MAX_ROWS = 2000
 MAX_COLS = 40
 MAX_CELL = 500                     # characters
+MAX_TEXT = 1_000_000               # characters in all cells; a .csv within MAX_BYTES cannot hold more
 
 LIMITS = {"bytes": MAX_BYTES, "rows": MAX_ROWS, "columns": MAX_COLS, "cell": MAX_CELL}
 
@@ -86,6 +87,8 @@ def _finish(rows: list[list[str]]) -> tuple[tuple[str, ...], ...]:
     for n, r in enumerate(rows, 1):
         if any(map(_too_long, r)):
             raise TooLarge(f"A cell in row {n} is longer than the {MAX_CELL} character limit.")
+    if sum(len(c) for r in rows for c in r) > MAX_TEXT:  # a workbook can repeat one long text in every cell
+        raise TooLarge(f"The table holds more than {MAX_TEXT:,} characters.")
     return tuple(tuple((r + [""] * width)[:width]) for r in rows)
 
 

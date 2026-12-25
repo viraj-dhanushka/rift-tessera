@@ -40,7 +40,6 @@ FEATURES: tuple[Feature, ...] = (
     Feature("comfort", "Comfort picks", "Picks from the player's comfort tier so far, blue minus red."),
     Feature("playable", "Playable picks", "Picks from the player's playable tier so far, blue minus red."),
     Feature("off_pool", "Off-pool picks", "Picks outside the player's pool so far, blue minus red."),
-    Feature("denied", "Comfort denied by bans", "Bans that hit the other team's comfort champions so far, blue minus red."),
     Feature("priority", "Champion priority", "Sum of the picked champions' pick-or-ban rate in training games, blue minus red."),
 )
 KEYS = tuple(f.key for f in FEATURES)
@@ -60,20 +59,15 @@ RATING_STEP = 0.24  # how far one result moves a player's rating (log-odds)
 class Context:
     """What the features need besides the draft: pools, team form and champion priority."""
     tiers: Mapping[tuple[str, str], Tier]  # (player, champion) -> tier
-    comfort_by_team: Mapping[str, frozenset[str]]
     players_with_pool: frozenset[str]
     form: Mapping[str, float]  # team -> shrunk win rate
     priority: Mapping[str, float]  # champion -> presence rate in training games
     ratings: Mapping[str, float] = field(default_factory=dict)  # player -> rating; 0 is average or unknown
 
 
-def pool_index(pools: Mapping[str, Sequence[PoolEntry]]) -> tuple[dict, dict, frozenset[str]]:
-    tiers, comfort = {}, {}
-    for team, entries in pools.items():
-        comfort[team] = frozenset(e.champion for e in entries if e.tier is Tier.COMFORT)
-        for e in entries:
-            tiers[(e.player, e.champion)] = e.tier
-    return tiers, comfort, frozenset(p for p, _ in tiers)
+def pool_index(pools: Mapping[str, Sequence[PoolEntry]]) -> tuple[dict, frozenset[str]]:
+    tiers = {(e.player, e.champion): e.tier for entries in pools.values() for e in entries}
+    return tiers, frozenset(p for p, _ in tiers)
 
 
 def side_values(actions: Sequence[DraftAction], blue: Team, red: Team, ctx: Context,
@@ -87,12 +81,8 @@ def side_values(actions: Sequence[DraftAction], blue: Team, red: Team, ctx: Cont
         out["form"][i] = form.get(t.name, 0.5)
         out["rating"][i] = team_rating(ctx.ratings, [p.name for p in t.players])
         out["score"][i] = score[i]
-        opp_comfort = ctx.comfort_by_team.get(teams[side.other].name, frozenset())
         for a in actions:
-            if a.side is not side:
-                continue
-            if a.phase is Phase.BAN:
-                out["denied"][i] += a.champion in opp_comfort
+            if a.side is not side or a.phase is Phase.BAN:  # no measurable effect of bans was found, so they do not count
                 continue
             player = a.player or t.player_name(a.role)
             tier = ctx.tiers.get((player, a.champion)) if player else None
@@ -300,7 +290,7 @@ class _History:
         return {c: k / len(self.recent) for c, k in seen.items()}
 
     def context(self, m: MatchRecord) -> Context:
-        tiers, comfort, known = {}, defaultdict(set), set()
+        tiers, known = {}, set()
         for g in m.games:
             for a in g.picks():
                 if not a.player or a.player in known or len(self.picks[a.player]) < self.rule.min_player_games:
@@ -308,10 +298,7 @@ class _History:
                 known.add(a.player)
                 for c, t in derive_tiers(self.picks[a.player], self.rule.pool).items():
                     tiers[(a.player, c)] = t
-                    if t is Tier.COMFORT:
-                        comfort[g.team_on(a.side)].add(c)
-        return Context(tiers, {t: frozenset(c) for t, c in comfort.items()}, frozenset(known), self.form(), self.priority(),
-                       dict(self.ratings))
+        return Context(tiers, frozenset(known), self.form(), self.priority(), dict(self.ratings))
 
     def add_day(self, matches: Sequence[MatchRecord]) -> None:
         """Results join the history a whole day at a time: the order within a day is not known,

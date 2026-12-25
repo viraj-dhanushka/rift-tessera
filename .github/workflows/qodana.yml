@@ -31,4 +31,4 @@ jobs:
           pr-mode: false # check every file on pull requests too: a change can break a file it does not touch
           upload-result: true # keep the full report with the run
         env:
-          QODANA_TOKEN: ${{ secrets.QODANA_TOKEN }} # optional: also sends the report to Qodana Cloud
+          QODANA_TOKEN: ${{ secrets.QODANA_TOKEN }} # optional: also sends the report to Qodana Cloud. Problems in the first scan sent there stop failing the check.

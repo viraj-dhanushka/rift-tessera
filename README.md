@@ -1,23 +1,25 @@
 # Rift Tessera
 
-Fearless Draft prep and opponent scouting for League of Legends coaches: know what the opponent will draft in every game of a series, and plan your own picks so you still have answers in Game 5.
+[![Qodana](https://github.com/viraj-dhanushka/rift-tessera/actions/workflows/qodana.yml/badge.svg?branch=main)](https://github.com/viraj-dhanushka/rift-tessera/actions/workflows/qodana.yml)
+
+Fearless Draft prep and opponent scouting for League of Legends coaches: see what an opponent usually drafts in each game of a series and who will run short of champions, and plan your own picks so you still have answers in Game 5.
 
 Entry for the Cloud9 x JetBrains "Sky's The Limit" Hackathon 2026, Category 2 (LoL: Macro Scouting & Draft Management System).
 
-Status: in development. See `docs/PLAN.md` for the plan and `docs/FEATURES.md` for the full specification.
+How it works and how well: [docs/METHODOLOGY.md](docs/METHODOLOGY.md). Full specification: [docs/FEATURES.md](docs/FEATURES.md). Progress: [docs/PLAN.md](docs/PLAN.md).
 
 ## What it does
 
 - **Opponent Draft DNA:** the pick and ban tendencies an opponent repeats most, with counts and sample sizes.
 - **Fearless Shift Map:** how the opponent's priorities change from Game 1 to Game 5, which champions they save for later, and what they fall back to.
 - **Fearless Draft Room:** simulate or track a Bo1, Bo3 or Bo5 under hard or soft Fearless rules, with both teams' remaining pools.
-- **Live win-probability bar:** an estimate of each side's chances, with a model card showing its accuracy. On sample data it updates as picks and bans are made. On real matches it rests on team strength and the series score, because the draft did not measurably improve predictions.
+- **Live win-probability bar:** an estimate of each side's chances, with a model card showing its accuracy. On sample data it moves with each pick. On real matches it rests on team strength and the series score, because the draft did not measurably improve predictions.
 - **Pool exhaustion forecast:** in which game each player, on either team, runs out of comfortable picks.
 - **Deny recommendations and champion budget:** Fearless-specific moves, such as picking a champion to remove it from the opponent for the rest of the series.
 - **Pool import and editor:** bring in the pools staff keep in CSV or Excel files, fix unknown names, edit by hand and export.
-- **Prep sheet:** all of the above on one printable page per opponent, to share with players.
+- **Prep sheet:** the scouting, suggested or pinned moves, pool forecast and your plan on one printable page per opponent, to share with players.
 
-Every number shows its sample size and source. Predictions are labelled as estimates.
+Every scouting rate shows its sample size. Predictions are labelled as estimates.
 
 ## New to League of Legends?
 
@@ -32,11 +34,13 @@ A tessera is a single tile in a mosaic. In a Fearless series, every game locks i
 ## Layout
 
 - `rifttessera/`: the core library (data, scouting, series, model, forecast, recommend, pools, prepsheet).
-- `app/`: web UI (FastAPI in `app/main.py`, TypeScript in `app/web/src`, static files in `app/static`). `mcp_tools/`: read-only tools for Junie and other IDE agents.
+- `app/`: web UI (FastAPI in `app/main.py`, TypeScript in `app/web/src`, static files in `app/static`). `mcp_tools/`: a placeholder for read-only IDE agent tools, not built yet.
 - `data/grid/`: GRID data (gitignored; see the data license).
 - `docs/`: plan, specification and specs. `.junie/`: guidelines for coding agents.
 
 ## Setup and run
+
+You need Python 3.11 or newer. Check with `python3 --version`: the one that comes with macOS can be 3.9, and the install then fails with an unrelated message.
 
 ```
 python3 -m venv .venv && .venv/bin/pip install -e .
@@ -45,7 +49,7 @@ python3 -m venv .venv && .venv/bin/pip install -e .
 
 Then open http://127.0.0.1:8000. No GRID data, login or API keys are needed; without them everything runs on generated sample data, labelled as such. If you have built the local GRID store ([docs/GRID_DATA.md](docs/GRID_DATA.md)), the app uses it; set `RIFT_DATA=sample` to force sample data.
 
-- **Draft Room** (`/`): opens on a demo Bo5 with Games 1 and 2 locked and Game 3 ready to draft. The win bar shows the model's estimate. On sample data, hover a champion to see how placing it would change the estimate. The "How accurate is this?" link shows the model's accuracy and calibration. Under the grid, "What to pick or ban next" lists picks that take a champion from the opponent for the rest of the series, and bans for this game, each with its evidence.
+- **Draft Room** (`/`): opens on a demo Bo5 with Games 1 and 2 locked and Game 3 ready to draft. The win bar shows the model's estimate. On sample data, hover a champion during a pick to see how it would change the estimate. The "How accurate is this?" link shows the model's accuracy and calibration. Under the grid, "What to pick or ban next" lists picks that take a champion from the opponent for the rest of the series, and bans for this game, each with its evidence. Useful picks your own players can play come first.
 - **Series Budget** (`/budget`): plans which champion each player uses in each remaining game, and compares two plans side by side. Plans are copies, so the live series never changes.
 - **Scouting** (`/scout`): has three sections.
   - The first shows the habits the opponent repeats (Draft DNA).
@@ -68,6 +72,16 @@ The front end is TypeScript in `app/web/src`, compiled to `app/static/*.js`. The
 
 ## JetBrains tools
 
-Built with PyCharm, WebStorm, DataSpell, DataGrip, JetBrains Air, Junie and Qodana. What each one did is recorded in `docs/FEATURES.md` section 8 and will be summarised here before submission.
+`.junie/guidelines.md` holds the project rules for Junie and other coding agents. The JetBrains tools used, and what each one did, will be listed here before submission.
 
-License: MIT.
+In use now: **Qodana** checks the Python code on every push to `main` and every pull request, and one problem fails the check. The rules are in [qodana.yaml](qodana.yaml), and the results are under [Actions](https://github.com/viraj-dhanushka/rift-tessera/actions/workflows/qodana.yml). It does not cover the tests or the TypeScript front end.
+
+## Host the public demo
+
+`RIFT_PUBLIC=1` is the mode for a public link. It always uses generated sample data, and a cookie gives each visitor a private copy of the demo, so nobody can change someone else's draft. "Start again" in the yellow bar resets it. The `Dockerfile` sets it. See [docs/DEPLOY.md](docs/DEPLOY.md).
+
+## License and notices
+
+The code is under the MIT license. The GRID match data is not part of this repository and has its own license.
+
+Rift Tessera isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games and all associated properties are trademarks or registered trademarks of Riot Games, Inc.

@@ -91,11 +91,20 @@ def test_view_carries_estimate_and_candidate_deltas(client):
     v = client.get("/api/series/demo").json()
     w = v["win"]
     assert w["available"] and w["label"] == "estimate" and w["version"].startswith("win-v1-")
+    assert v["current_step"]["phase"] == "ban" and w["candidates"] == {}
+    # A ban never moves the estimate: no measurable effect was found, and following our own ban advice must not lower it.
+    before = w["p_blue"]
+    ban = client.get("/api/series/demo/deny", params={"runs": 100}).json()["bans"][0]["champion"]
+    v = client.post("/api/series/demo/place", json={"champion": ban}).json()
+    assert v["win"]["p_blue"] == before
+    while v["current_step"]["phase"] == "ban":
+        v = client.post("/api/series/demo/place", json={"champion": next(t["champion"] for t in v["grid"] if t["can_place"])}).json()
+    w = v["win"]
     placeable = {t["champion"] for t in v["grid"] if t["can_place"]}
     assert set(w["candidates"]) == placeable
     # Placing a champion moves the estimate to exactly the previewed value.
     champ, cand = next(iter(sorted(w["candidates"].items())))
-    after = client.post("/api/series/demo/place", json={"champion": champ}).json()
+    after = client.post("/api/series/demo/place", json={"champion": champ, "role": cand["role"]}).json()
     assert after["win"]["p_blue"] == cand["p_blue"]
 
 

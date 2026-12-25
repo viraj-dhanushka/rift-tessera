@@ -6,9 +6,12 @@ Run: uvicorn app.main:app --reload   (then open http://127.0.0.1:8000)
 State is held in memory for one process. The app uses GRID matches if the local store has been
 built (python -m rifttessera.data.grid). Otherwise it uses generated sample data, labelled
 "generated", so it works with no GRID data and no keys (N1, N8). RIFT_DATA=sample forces that.
+RIFT_PUBLIC=1 is for a public link: sample data only, and each visitor gets their own copy (app/visitors.py).
 """
 from __future__ import annotations
 
+import asyncio
+import os
 import threading
 from dataclasses import replace
 from datetime import date
@@ -16,12 +19,14 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 from urllib.parse import quote
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, PlainTextResponse, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from app.visitors import VisitorMiddleware, VisitorStates
 from rifttessera.data.dataset import Dataset, derived_pools, load_dataset, sample_dataset
 from rifttessera.data import sample as sample_module
 from rifttessera.forecast.simulate import run_forecast
@@ -49,7 +54,8 @@ DEMO_US, DEMO_THEM = "Granite Owls", "Ember Tide"  # the sample data's demo team
 
 
 class AppState:
-    def __init__(self, data: Dataset | None = None, seed: int = 7) -> None:
+    def __init__(self, data: Dataset | None = None, seed: int = 7, shared: AppState | None = None) -> None:
+        """`shared`: take the trained model and ready-made results from this state instead of working them out again."""
         self.lock = threading.RLock()
         self.data = data or sample_dataset(seed)
         self.service = SeriesService(champions=self.data.champions, log=AuditLog())
@@ -64,6 +70,11 @@ class AppState:
         self.budget_views: dict[tuple, dict[str, Any]] = {}
         self.win: WinModel | None = None
         self.win_error = ""
+        if shared is not None:
+            self.win, self.win_error = shared.win, shared.win_error
+            self.forecasts, self.denies = dict(shared.forecasts), dict(shared.denies)
+            self._build_demo()
+            return
         try:
             self.win = train_win_model(self.data.matches, self.data.pools, history=self.data.history)
         except ValueError as e:  # the bar is hidden and says why (F4)
@@ -116,7 +127,17 @@ def _find_match(matches: tuple[MatchRecord, ...], x: str, y: str) -> MatchRecord
     raise RuntimeError(f"no Bo5 between {x} and {y}")
 
 
-state = AppState(load_dataset())
+PUBLIC = os.environ.get("RIFT_PUBLIC", "") == "1"
+MAX_PUBLIC_SERIES = 40  # per visitor, plans included, so one visitor cannot fill the memory
+MAX_PUBLIC_NOTES = 20_000  # characters of notes in one team's pool, for the same reason: undo keeps 20 pools per team
+
+
+def public_states(limit: int = 200) -> VisitorStates:
+    base = AppState(replace(load_dataset("sample"), own_copy=True))  # never GRID data on a public link: its license forbids it
+    return VisitorStates(base, lambda: AppState(base.data, shared=base), limit)
+
+
+state: Any = public_states() if PUBLIC else AppState(load_dataset())
 app = FastAPI(title="Rift Tessera", version="0.1.0")
 
 
@@ -128,7 +149,24 @@ async def revalidate(request, call_next):
     return response
 
 
+@app.exception_handler(RequestValidationError)
+async def invalid(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """What is wrong with a request, without sending the input back: echoing a large body took seconds for everybody."""
+    return JSONResponse({"detail": [{"loc": list(e["loc"]), "msg": e["msg"], "type": e["type"]} for e in exc.errors()[:20]]}, 422)
+
+
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+SLOW_AT_ONCE = asyncio.Semaphore(1)
+
+
+async def _slow_slot():
+    """Simulations are pure Python, so more at once only makes each of them slower. The rest wait here, not in a worker thread."""
+    async with SLOW_AT_ONCE:
+        yield
+
+
+SLOW = [Depends(_slow_slot, scope="function")]
 
 
 def _run(fn, *args, **kwargs):
@@ -141,6 +179,11 @@ def _run(fn, *args, **kwargs):
             raise HTTPException(status_code=409, detail=str(e)) from None
         except KeyError as e:
             raise HTTPException(status_code=404, detail=f"not found: {e.args[0]}") from None
+
+
+def _room_for_series() -> None:
+    if PUBLIC and len(state.service.all()) >= MAX_PUBLIC_SERIES:
+        raise HTTPException(status_code=409, detail=f"This demo keeps up to {MAX_PUBLIC_SERIES} series and plans. Delete a plan first.")
 
 
 def _view(series_id: str, game: int | None, us: str | None = None) -> dict[str, Any]:
@@ -220,8 +263,8 @@ def list_series() -> list[dict[str, Any]]:
 
 class CreateSeries(BaseModel):
     id: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_-]+$")
-    format: str
-    ruleset: str
+    format: str = Field(max_length=40)
+    ruleset: str = Field(max_length=40)
     team_a: str = Field(min_length=1, max_length=40)
     team_b: str = Field(min_length=1, max_length=40)
     us: str | None = None
@@ -232,6 +275,7 @@ class CreateSeries(BaseModel):
 @app.post("/api/series")
 def create_series(body: CreateSeries) -> dict[str, Any]:
     with state.lock:
+        _room_for_series()
         a, b = _run(state.team_for, body.team_a), _run(state.team_for, body.team_b)
         _run(state.service.create_series, body.id, body.format, body.ruleset, a, b, ACTOR)
         state.us[body.id] = body.us if body.us in (a.name, b.name) else a.name
@@ -320,9 +364,10 @@ class Branch(BaseModel):
     suggest: Suggest | None = None  # also fill the budget (F7)
 
 
-@app.post("/api/series/{series_id}/branch")
+@app.post("/api/series/{series_id}/branch", dependencies=SLOW)
 def branch(series_id: str, body: Branch) -> dict[str, Any]:
     with state.lock:
+        _room_for_series()
         n = 1
         while f"{series_id}-plan{n}" in state.service:
             n += 1
@@ -388,7 +433,7 @@ def _budget_view(series_id: str, b: Budget) -> dict[str, Any]:
     return state.budget_views[key]
 
 
-@app.get("/api/series/{series_id}/budget")
+@app.get("/api/series/{series_id}/budget", dependencies=SLOW)
 def budget(series_id: str) -> dict[str, Any]:
     """A plan branch's champion budget. For a live series: the same forecast with no plan, to compare with."""
     with state.lock:
@@ -399,7 +444,7 @@ def budget(series_id: str) -> dict[str, Any]:
                 "data_source": state.data.info()}
 
 
-@app.post("/api/series/{series_id}/budget/suggest")
+@app.post("/api/series/{series_id}/budget/suggest", dependencies=SLOW)
 def budget_suggest(series_id: str, body: Suggest) -> dict[str, Any]:
     with state.lock:
         _suggest(series_id, body)
@@ -412,10 +457,12 @@ class PlanPick(BaseModel):
     champion: str | None = None  # null clears the slot
 
 
-@app.post("/api/series/{series_id}/budget/pick")
+@app.post("/api/series/{series_id}/budget/pick", dependencies=SLOW)
 def budget_pick(series_id: str, body: PlanPick) -> dict[str, Any]:
     with state.lock:
         b = _plan(series_id)
+        if body.player not in {p.name for p in _run(state.service.get, series_id).team(b.team).players}:
+            raise HTTPException(status_code=409, detail=f"That player does not play for {b.team}.")
         champion = None
         if body.champion:
             champion = state.service.champions.match(body.champion)
@@ -433,7 +480,7 @@ class PlanText(BaseModel):
     note: str = Field(default="", max_length=500)
 
 
-@app.put("/api/series/{series_id}/budget")
+@app.put("/api/series/{series_id}/budget", dependencies=SLOW)
 def budget_text(series_id: str, body: PlanText) -> dict[str, Any]:
     with state.lock:
         b = _plan(series_id)
@@ -493,7 +540,7 @@ def scout(team: str, patch: list[str] | None = Query(default=None), since: str |
     }
 
 
-@app.get("/api/forecast")
+@app.get("/api/forecast", dependencies=SLOW)
 def forecast(us: str | None = None, them: str | None = None, series: str | None = None,
              fmt: str = Query(default="bo5", alias="format"), ruleset: str = "hard_fearless",
              seed: int = Query(default=1, ge=0, le=2**31 - 1), runs: int = Query(default=2000, ge=100, le=5000),
@@ -533,7 +580,7 @@ def forecast(us: str | None = None, them: str | None = None, series: str | None 
 
 # ----- deny recommendations (F6) -----
 
-@app.get("/api/series/{series_id}/deny")
+@app.get("/api/series/{series_id}/deny", dependencies=SLOW)
 def deny(series_id: str, us: str | None = None, seed: int = Query(default=1, ge=0, le=2**31 - 1),
          runs: int = Query(default=400, ge=100, le=2000)) -> dict[str, Any]:
     """Fearless deny picks and bans for the open (or next) game, from our side of the series."""
@@ -555,7 +602,8 @@ def _deny(series_id: str, us: str | None, seed: int = 1, runs: int = 400, flt: F
         if key not in state.denies:
             known = _known(them)
             dna = draft_dna(state.data.matches, them, flt) if known else None
-            sm = shift_map(state.data.matches, them, flt) if known else None
+            # Every champion they picked in each game number, not only the top ones the Scouting page shows.
+            sm = shift_map(state.data.matches, them, flt, top_n=len(state.service.champions.names)) if known else None
             cs = view["current_step"]
             ours_now = bool(cs) and cs["team"] == perspective
             w = view["win"]
@@ -563,8 +611,7 @@ def _deny(series_id: str, us: str | None, seed: int = 1, runs: int = 400, flt: F
                       if ours_now and w.get("available") else {})
             r = _run(deny_recommendations, s, state.service.ruleset(series_id), perspective, state.pools,
                      state.service.champions, dna, sm, seed=seed, runs=runs, keep=keep,
-                     win_points_pick=points if cs and cs["phase"] == "pick" else None,
-                     win_points_ban=points if cs and cs["phase"] == "ban" else None)
+                     win_points_pick=points)
             if len(state.denies) > 64:
                 state.denies.clear()
             state.denies[key] = {
@@ -579,7 +626,7 @@ def _deny(series_id: str, us: str | None, seed: int = 1, runs: int = 400, flt: F
 
 def _rec(x) -> dict[str, Any]:
     return {"kind": x.kind, "champion": x.champion, "score": x.score, "headline": x.headline,
-            "evidence": list(x.evidence), "low_sample": x.low_sample}
+            "evidence": list(x.evidence), "low_sample": x.low_sample, "taker": x.taker, "usable": x.usable}
 
 
 # ----- pool import and editor (F10) -----
@@ -601,6 +648,8 @@ def _pool_team(name: str) -> Team:
 
 
 def _set_pool(team: Team, entries: tuple[PoolEntry, ...]) -> None:
+    if PUBLIC and sum(len(e.note) for e in entries) > MAX_PUBLIC_NOTES:
+        raise HTTPException(status_code=409, detail=f"This demo keeps up to {MAX_PUBLIC_NOTES:,} characters of notes per team. Shorten the notes first.")
     before = state.pools.get(team.name, ())
     if importer.ordered(entries, team) == importer.ordered(before, team):
         return
@@ -764,7 +813,8 @@ async def pool_read(request: Request, filename: str = Query(max_length=255), she
         async for chunk in request.stream():  # stop reading as soon as the limit is passed
             data += chunk
             tables.check_size(len(data))
-        t = await run_in_threadpool(tables.read_table, filename, bytes(data), sheet)
+        async with SLOW_AT_ONCE:  # only while parsing, so a slow upload does not hold the slot
+            t = await run_in_threadpool(tables.read_table, filename, bytes(data), sheet)
     except tables.TableError as e:
         raise HTTPException(status_code=413 if isinstance(e, tables.TooLarge) else 422, detail=str(e)) from None
     header = importer.guess_header(t.rows, state.service.champions)
@@ -781,12 +831,12 @@ class PoolImport(BaseModel):
     rows: list[Annotated[list[Cell], Field(max_length=tables.MAX_COLS)]] = Field(max_length=tables.MAX_ROWS)
     header: int = Field(default=0, ge=0, le=tables.MAX_ROWS)
     mapping: dict[importer.FieldName, Annotated[int, Field(ge=0, lt=tables.MAX_COLS)]]
-    fixes: dict[Literal["champion", "player", "tier"], dict[str, str]] = {}
+    fixes: dict[Literal["champion", "player", "tier"], Annotated[dict[str, str], Field(max_length=tables.MAX_ROWS)]] = {}
     mode: importer.Mode = "merge"
     apply: bool = False
 
 
-@app.post("/api/pools/import")
+@app.post("/api/pools/import", dependencies=SLOW)
 def pool_import(body: PoolImport) -> dict[str, Any]:
     """Check an import, and apply it if asked. It is refused while any value is still unresolved."""
     with state.lock:
@@ -816,7 +866,7 @@ def pool_import(body: PoolImport) -> dict[str, Any]:
 
 # ----- prep sheet (F11) -----
 
-@app.get("/api/series/{series_id}/prep")
+@app.get("/api/series/{series_id}/prep", dependencies=SLOW)
 def prep(series_id: str, plan: str | None = None, pin: list[str] = Query(default=[], max_length=20),
          since: date | None = None) -> dict[str, Any]:
     """One-page brief for the live series: scouting, forecast, pinned moves and a champion budget.
@@ -881,7 +931,19 @@ def win_model_card() -> dict[str, Any]:
                  f"strength (drawn from {sample_module.STRENGTH_RANGE[0]}-{sample_module.STRENGTH_RANGE[1]}), "
                  f"+{sample_module.BLUE_EDGE:.0%} for blue side, and +{sample_module.COMFORT_EDGE:.0%} per comfort pick "
                  "of difference. So this card shows whether training recovers known effects, not how well it "
-                 "predicts real games."),
+                 "predicts real games. On real matches, adding picks and bans did not measurably improve predictions, "
+                 "so there the estimate leaves them out."),
         "comfort_edge_points": round(100 * sample_module.COMFORT_EDGE, 1),
         "blue_edge_points": round(100 * sample_module.BLUE_EDGE, 1),
     }}
+
+
+if PUBLIC:
+    @app.post("/api/restart")
+    def restart() -> dict[str, str]:
+        """Give this visitor a fresh copy of the demo."""
+        state.restart()
+        return {"series": DEMO_ID}
+
+    deny(DEMO_ID, seed=1, runs=400)  # work out the slowest result once, so every visitor's first page is quick
+    app.add_middleware(VisitorMiddleware, states=state)

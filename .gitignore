@@ -21,6 +21,9 @@ htmlcov/
 .idea/dataSources.local.xml
 .idea/dataSources/
 
+# Working notes for the Devpost form. The repository is public, so they stay on this computer.
+docs/submission/
+
 # Environment and secrets
 .env
 .env.*

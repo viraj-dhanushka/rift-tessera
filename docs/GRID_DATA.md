@@ -4,18 +4,18 @@ The hackathon's League of Legends match data from GRID, how Rift Tessera uses it
 
 ## Set up
 
-1. Clone the starter repository **beside** this one, never inside it: `stl-hackathon-2026-grid-starter`. Only `lol/` and `meta/` are needed (about 730 MB). `STL_DATA_DIR` points to another location.
+1. Clone the starter repository **beside** this one, never inside it: `stl-hackathon-2026-grid-starter`. Only `lol/` and `meta/` are needed (about 380 MB; the whole clone is about 730 MB). `STL_DATA_DIR` points to another location.
 2. Build the local store (about 35 seconds): `python -m rifttessera.data.grid`. It writes `data/grid/rift.duckdb` (about 2 MB, gitignored).
 3. Start the app. It uses the store when it exists.
 
-`RIFT_DATA` chooses the data: `auto` (default), `grid`, or `sample`. **Use `RIFT_DATA=sample` for the public demo.** Tests always run on sample data and invented events.
+`RIFT_DATA` chooses the data: `auto` (default), `grid`, or `sample`. **For the public demo use `RIFT_PUBLIC=1`**, which always uses sample data and gives each visitor a private copy ([DEPLOY.md](DEPLOY.md)). Tests always run on sample data and invented events.
 
 ## License rules that affect us
 
 Read `LICENSE.md` in the starter repository; this is only a reminder.
 
 - Never commit or upload the data, or any extract, cache or database built from it. This covers `rift.duckdb`.
-- Code, charts, screenshots and aggregate results may be published.
+- Code, charts, screenshots and aggregate results may be committed: the starter repository's README says so. The accuracy figures and game counts below are examples. Section 4b of the license also lets us show results to the judges and organizers and in hackathon demos, and include small excerpts of the data in the submission. Neither names a public video, so ask the organizers before showing real teams' figures there.
 - Hackathon use only: no commercial use, and no use of the data or a model trained on it afterwards.
 - It is granted to registered, eligible participants.
 - AI tools that offer an opt-out from training or retention must have it turned on.
@@ -45,14 +45,14 @@ A logistic regression on three things known before the draft: recent win rate, a
 
 | Model | Accuracy | Brier (lower is better) |
 |---|---|---|
-| Always the blue-side win rate | | 0.2485 |
+| Always choose the blue side | 55.1% | 0.2485 |
 | Recent win rate only | 64.2% | 0.2335 |
 | First version (recent win rate and draft features) | 62.8% | 0.2318 |
 | **Current model** | **67.5%** | **0.2207** |
 
 The gain over the first version is 0.0111, 95% interval 0.0020 to 0.0212 (resampling whole series).
 
-**Picks and bans do not move the estimate.** Features were chosen on games before February 2026 only, predicting each period from the ones before it. In that test the first version's draft features made predictions worse than recent win rate alone (0.2225 against 0.2180). These did not help either: champion win rate, player and champion record, experience, lane matchups, champion pairs, and comfort picks left after the series' locks. On the test games, adding the draft features to the current model gains 0.0007, interval -0.0012 to 0.0027.
+**Picks and bans do not move the estimate.** Features were chosen on games before February 2026 only, predicting each period from the ones before it. In that test the first version's draft features made predictions worse than recent win rate alone (0.2225 against 0.2180). These did not help either: champion win rate, player and champion record, experience, lane matchups, champion pairs, and comfort picks left after the series' locks. On the test games, adding the draft features to the current model makes it slightly worse, by 0.0008, interval -0.0005 to 0.0020: no measurable difference. (With an earlier feature for bans of comfort picks it gained 0.0007, interval -0.0012 to 0.0027. That feature was removed because it never helped measurably.)
 
 This does not show that drafts do not matter. With a planted effect, the same test found a strong draft effect only about half the time, so about 1,200 games are too few to measure a modest one. The model card in the app repeats the draft comparison each time the model is trained. `HistoryRule(use_draft=True)` puts the draft back.
 

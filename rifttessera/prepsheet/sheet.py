@@ -100,23 +100,30 @@ def _moves(deny: Mapping[str, Any], pins: Sequence[str], budget: Mapping[str, An
     """The pinned recommendations, or the top ones if nothing is pinned."""
     recs = {f"{r['kind']}:{r['champion']}": r for r in (*deny["picks"], *deny["bans"])}
     wanted = list(dict.fromkeys(pins))
-    ours = {c["champion"]: p["player"] for p in (budget["players"] if budget else ()) for c in p["cells"]
+    planned = {p["player"]: c["champion"] for p in (budget["players"] if budget else ()) for c in p["cells"]
             if c["game"] == deny["game"] and c["state"] == "planned"}
+    ours = {c: p for p, c in planned.items()}
+    notes = list(deny["notes"])
     if wanted:
         chosen = [r for k, r in recs.items() if k in wanted]
     else:
-        picks = deny["picks"][:TOP_MOVES]
+        # Players can only act on picks one of them can play. The Draft Room lists the others too.
+        picks = [r for r in deny["picks"] if r["usable"]][:TOP_MOVES]
+        if deny["picks"] and not picks:
+            notes.append("The champions most worth taking away are not in the pools of your players still to pick, so only bans are listed.")
         # Do not tell players to ban a champion the same page tells them to pick.
         skip = {r["champion"] for r in picks} | set(ours)
         chosen = [*picks, *[r for r in deny["bans"] if r["champion"] not in skip][:TOP_MOVES]]
     return {
-        "game": deny["game"], "pinned": bool(wanted), "notes": list(deny["notes"]),
-        "items": [{"kind": r["kind"], "champion": r["champion"], "headline": r["headline"], "low_sample": r["low_sample"],
-                   "cost": next((e.split(", and picking")[0] for e in r["evidence"] if e.startswith("Cost to you")), None)} for r in chosen],
+        "game": deny["game"], "pinned": bool(wanted), "notes": notes,
+        "items": [{"kind": r["kind"], "champion": r["champion"], "headline": r["headline"], "low_sample": r["low_sample"]}
+                  for r in chosen],
         # A pin can outlive its advice, for example when the champion has been used since.
         "dropped": [k.replace(":", " ", 1) for k in wanted if k not in recs],
         "clashes": [f"{r['champion']} is pinned as a ban, but the plan has {ours[r['champion']]} playing it in Game {deny['game']}."
-                    for r in chosen if r["kind"] == "ban" and r["champion"] in ours],
+                    for r in chosen if r["kind"] == "ban" and r["champion"] in ours]
+                   + [f"Picking {r['champion']} changes the plan, which has {r['taker']} on {planned[r['taker']]} in Game {deny['game']}."
+                      for r in chosen if r["kind"] == "pick" and r["champion"] not in ours and planned.get(r["taker"], r["champion"]) != r["champion"]],
     }
 
 

@@ -202,3 +202,24 @@ def test_unknown_plan_is_refused(client):
 
 def test_page_is_served(client):
     assert "prep.js" in client.get("/prep").text and client.get("/static/prep.js").status_code == 200
+
+
+def test_the_sheet_lists_only_picks_our_players_can_make(client, state):
+    deny = client.get("/api/series/demo/deny").json()
+    moves = _get(client, plan=_plan(client))["moves"]
+    picks = [m["champion"] for m in moves["items"] if m["kind"] == "pick"]
+    assert picks == [r["champion"] for r in deny["picks"] if r["usable"]][:3] and not moves["clashes"]
+    assert any(not r["usable"] for r in deny["picks"])  # the Draft Room still shows the others
+
+
+def test_moves_that_change_the_plan_say_so():
+    from rifttessera.prepsheet.sheet import _moves
+    rec = {"kind": "pick", "champion": "Fiora", "headline": "", "evidence": [], "low_sample": False, "taker": "GO Top", "usable": True}
+    deny = {"game": 3, "picks": [rec], "bans": [], "notes": []}
+    budget = {"players": [{"player": "GO Top", "cells": [{"game": 3, "state": "planned", "champion": "Gnar"}]}]}
+    assert _moves(deny, (), budget)["clashes"] == ["Picking Fiora changes the plan, which has GO Top on Gnar in Game 3."]
+    assert not _moves(deny, (), None)["clashes"]
+    shared = {"players": [*budget["players"], {"player": "GO Mid", "cells": [{"game": 3, "state": "planned", "champion": "Fiora"}]}]}
+    assert not _moves(deny, (), shared)["clashes"]  # a teammate already plays it in the plan
+    nobody = _moves({**deny, "picks": [{**rec, "taker": None, "usable": False}]}, (), budget)
+    assert not nobody["items"] and "not in the pools" in nobody["notes"][0]

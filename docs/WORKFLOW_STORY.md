@@ -80,3 +80,38 @@ One entry per delegated task: what was asked, what the agent got wrong, how it w
 - The app still gave draft advice after a series was over, and the guide could not be reopened once stopped on its first step.
 
 **Result:** every page says what it shows, and the guide explains the series on screen. It has not been tried by a real newcomer yet.
+
+## 25 Dec 2026: public demo mode and write-ups (Claude Code)
+
+**Asked:** start the submission work.
+
+**What went wrong, and the fix**
+
+- The app was built for one coaching staff, so on a public link two judges would have changed each other's draft. Each visitor now gets a private copy.
+- The first version of that kept a copy for every request without a cookie. A host's uptime checks would have pushed real visitors out within hours. Copies are now kept only for visitors who come back.
+- A link to a plan that no longer existed opened an empty Draft Room. It now opens the demo and says why.
+- The README named seven JetBrains tools that had only been planned, and described IDE tools that were not built. Both claims were removed.
+
+- Separate agents then reviewed the write-ups and the demo, and found problems our own tests had missed:
+  - Every pick the app suggested was a champion none of our own players could play, and the prep sheet's advice contradicted the plan on the same page. Playable picks now come first.
+  - Only eight champions were simulated, and the one with the biggest effect was not among them. The simulation was made twice as fast with identical results, and now tries every comfort pick the opponent has left.
+  - Following the app's own ban advice lowered our estimated chance of winning. The effect of bans was noise, so bans no longer count.
+  - The reasons under the win bar showed a minus sign for the red team.
+  - Many slow requests at once held up every visitor. Slow work now runs one at a time and the rest waits.
+  - The README promised to "know what the opponent will draft", which the app does not do.
+
+**Result:** the demo can be hosted, and runs from only the files a container would get. It has not been hosted yet.
+
+## 25 Dec 2026: Qodana quality gate (Claude Code)
+
+**Asked:** set up Qodana.
+
+**What went wrong, and the fix**
+
+- JetBrains' documented install step put the libraries where this version of Qodana does not look for them. Qodana skipped its check for undefined names and still passed the code. The libraries now go in the project's `.venv`.
+- To test the gate, a file with seven bugs was added on purpose. Only an unused import was caught: with JetBrains' recommended rules, undefined names and wrong arguments do not fail the check. Now they do, and 6 of the 7 are caught.
+- The seventh, an argument of the wrong type, needs the type checker. It stays off, as in the recommended rules, because nearly all of its 47 findings here were false alarms. The rest pointed to one small gap, now fixed: picks without a known player were counted as one nameless player. No pick in the current match data is affected.
+- On a pull request, Qodana checks only the changed files by default. A renamed function passed, although the app could no longer start. Every file is now checked.
+- Two files with syntax errors passed with 0 findings, because Qodana does not count those. Python now reads every file before the scan.
+
+**Result:** 59 findings cleared, and none would crash the app in normal use. Most were values that Qodana thought might be empty (None), variable names used twice, and unused imports and parameters. All tests pass, and the app's results did not change.

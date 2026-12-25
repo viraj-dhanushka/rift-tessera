@@ -29,7 +29,28 @@ export function fill(el, ...kids) {
 }
 export const sourceLine = (d) => `${d.text} Source: ${d.label}${d.seed === null ? "" : `, seed ${d.seed}`}.`;
 /** The same, in everyday words for the banner. The rest goes in its tooltip and on the prep sheet. */
-export const sourceBanner = (d) => (d.seed === null ? sourceLine(d) : `${d.text} The teams, players and results are made up.`);
+const sourceBanner = (d) => (d.seed === null ? sourceLine(d) : `${d.text} The teams, players and results are made up.`);
+/** Fill the yellow bar. On the public demo it also says the copy is the visitor's own and lets them start again. */
+export function showSource(d, extra = "") {
+    fill($("source-banner"), sourceBanner(d) + extra, d.own_copy && " This copy is yours: nobody else sees your changes. ", d.own_copy && h("button", { type: "button", class: "linkish", onclick: () => void startAgain() }, "Start again"));
+}
+async function startAgain() {
+    if (!confirm("Start again? This clears your picks, plans and pool changes in this demo."))
+        return;
+    try {
+        await post("/api/restart", {});
+        try {
+            for (const k of Object.keys(localStorage))
+                if (k.startsWith("rt-deny-"))
+                    localStorage.removeItem(k);
+        }
+        catch { /* nothing was stored */ }
+        location.href = "/";
+    }
+    catch (e) {
+        toast(`Could not start again: ${e.message}`);
+    }
+}
 const RULES = { hard_fearless: "Hard Fearless", soft_fearless: "Soft Fearless", standard: "Standard rules" };
 export const ruleName = (name) => RULES[name] ?? name.replaceAll("_", " ");
 /** What the rule means for the next games. Empty for a custom rule this does not know. */
@@ -45,7 +66,8 @@ export async function api(path, init) {
     const body = await res.json().catch(() => ({}));
     if (!res.ok) {
         const detail = body.detail;
-        throw new Error(typeof detail === "string" ? detail : Array.isArray(detail) ? detail.map((d) => d.msg).join("; ") : `HTTP ${res.status}`);
+        const text = typeof detail === "string" ? detail : Array.isArray(detail) ? detail.map((d) => d.msg).join("; ") : `HTTP ${res.status}`;
+        throw Object.assign(new Error(text), { status: res.status });
     }
     return body;
 }

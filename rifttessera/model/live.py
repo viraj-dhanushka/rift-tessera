@@ -1,5 +1,5 @@
 """Live win estimate for the Draft Room (F4): the current estimate, why, and, when the model uses
-the draft, what each move would do."""
+the draft, what each pick would do."""
 from __future__ import annotations
 
 from typing import Any, Mapping, Sequence
@@ -37,13 +37,13 @@ def live_estimate(model: WinModel | None, series: Series, game: Game | None, ste
     candidates: dict[str, Any] = {}
     out = {"available": True, **_estimate_dict(now), "blue_team": game.blue, "red_team": game.red,
            "winner": game.winner, "steps_done": len(game.actions), "uses_draft": model.uses_draft, "candidates": candidates}
-    if step is None or not model.uses_draft:  # no per-champion change to show if the draft is not in the model
+    if step is None or step[0] is Phase.BAN or not model.uses_draft:  # nothing to show: only picks can move it
         return out
     phase, side = step
     acting = blue if side is Side.BLUE else red
     sign = 1 if side is Side.BLUE else -1
     for name in placeable:
-        role = auto_role(champions.roles.get(name, ()), open_roles) if phase is Phase.PICK else None
+        role = auto_role(champions.roles.get(name, ()), open_roles)
         player = acting.player_name(role)
         action = DraftAction(phase, side, name, role, player)
         after = model.estimate(game.actions + (action,), blue, red, ctx, score)
