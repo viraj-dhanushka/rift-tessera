@@ -1,0 +1,67 @@
+# JetBrains Qodana checks the Python code on every push to main and every pull request.
+# The rules and the pass mark are in qodana.yaml.
+name: Qodana
+
+on:
+  push:
+    branches: [main, qodana-setup] # TEST BRANCH ONLY
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  qodana:
+    name: Qodana
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      checks: write # mark problems on the lines they are in
+      pull-requests: write # post a summary on pull requests
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }} # empty on a push: the pushed commit is used
+          fetch-depth: 0 # a pull request is compared with main, which needs the history
+          persist-credentials: false
+
+      - name: Qodana scan
+        uses: JetBrains/qodana-action@190c8a80ad0bd07a33eab63aa7f0c2f36ce6c623 # v2026.3.4
+        with:
+          upload-result: true # keep the full report with the run
+        env:
+          QODANA_TOKEN: ${{ secrets.QODANA_TOKEN }} # optional: also sends the report to Qodana Cloud
+
+      # TEST BRANCH ONLY: list every finding with its rule ID, in a form that can be read without signing in.
+      - name: List the findings
+        if: always()
+        env:
+          RESULTS: ${{ runner.temp }}/qodana/results
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+          root = pathlib.Path(os.environ["RESULTS"])
+          esc = lambda s: s.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+          sarif = root / "qodana.sarif.json"
+          if sarif.exists():
+              run = json.loads(sarif.read_text())["runs"][0]
+              rows = []
+              for r in run.get("results", []):
+                  loc = (r.get("locations") or [{}])[0].get("physicalLocation", {})
+                  rows.append("|".join([r["ruleId"], r.get("properties", {}).get("qodanaSeverity", r.get("level", "")), loc.get("artifactLocation", {}).get("uri", "-") + ":" + str(loc.get("region", {}).get("startLine", 0)), r["message"].get("text", "")[:170]]))
+              rows.sort()
+              print("\n".join(rows))
+              head = f"{len(rows)} findings; {run['tool']['driver'].get('fullName')} {run['tool']['driver'].get('version')}; inv {json.dumps(run.get('invocations', [{}])[0])[:300]}"
+              print("::notice title=FINDINGS-HEAD::" + esc(head))
+              for i in range(0, len(rows), 40):
+                  print(f"::notice title=FINDINGS-{i // 40}::" + esc("\n".join(rows[i:i + 40])))
+          else:
+              print("::notice title=NO-SARIF::" + esc("\n".join(str(p) for p in root.rglob("*"))[:3000] or "empty"))
+          for log in sorted(root.glob("log/**/*.log")):
+              text = log.read_text(errors="replace")
+              if "bootstrap" in log.name.lower() or "idea" in log.name.lower():
+                  print("====", log.name, len(text)); print(text[-3000:])
+          PY
