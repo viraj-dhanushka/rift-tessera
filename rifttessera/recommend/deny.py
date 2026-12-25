@@ -23,12 +23,11 @@ from typing import Mapping, Sequence
 from rifttessera.data.champions import ChampionList
 from rifttessera.forecast.simulate import run_forecast
 from rifttessera.model.live import auto_role
-from rifttessera.series.models import ROLES
 from rifttessera.scouting.common import Rate
 from rifttessera.scouting.shift import ShiftMap
 from rifttessera.scouting.tendencies import DraftDNA
 from rifttessera.series.locks import compute_locks
-from rifttessera.series.models import FORMAT_GAMES, Game, Phase, PoolEntry, Series, Tier
+from rifttessera.series.models import FORMAT_GAMES, ROLES, Game, PoolEntry, Series, Tier
 from rifttessera.series.rules import RuleSet
 
 TIER_WEIGHT = {Tier.COMFORT: 1.0, Tier.PLAYABLE: 0.4, Tier.EMERGENCY: 0.1}
@@ -168,8 +167,8 @@ def deny_recommendations(series: Series, ruleset: RuleSet, us: str, pools: Mappi
             r = pick_rate.get(c)
             low = r is None or r.low_sample(min_sample)
             evidence = [f"In {main.player}'s pool ({main.tier.value})"
-                        + (f"; also {', '.join(f'{o.player} ({o.tier.value})' for o in owners[1:])}" if len(owners) > 1 else "")]
-            evidence.append(f"{them} picked it in {_rate_text(r, min_sample)}" if r else f"No scouting record of {them} picking it (low sample)")
+                        + (f"; also {', '.join(f'{o.player} ({o.tier.value})' for o in owners[1:])}" if len(owners) > 1 else ""),
+                        f"{them} picked it in {_rate_text(r, min_sample)}" if r else f"No scouting record of {them} picking it (low sample)"]
             if worst and worst[3] > worst[2]:
                 pl, g, b_share, w_share = worst
                 evidence.append(f"Forecast: {pl} starts Game {g} with fewer than {threshold} comfort picks in "

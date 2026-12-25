@@ -350,24 +350,24 @@ def budget_view(sit: Situation, budget: Budget, pools: Mapping[str, Sequence[Poo
             cells.append(cell)
         options = [{"champion": e.champion, "tier": e.tier.value, "games": e.games, "win_rate": e.win_rate,
                     "blocked": {g: w for g in sit.games if (w := sit.blocked(e.champion, g))}}
-                   for e in sorted(mine.values(), key=lambda e: (-TIER_WEIGHT[e.tier], -(e.games or 0), e.champion))
+                   for e in sorted(mine.values(), key=lambda entry: (-TIER_WEIGHT[entry.tier], -(entry.games or 0), entry.champion))
                    if e.champion not in sit.locked]
         players.append({"player": f.player, "role": f.role, "has_pool": f.has_pool, "cells": cells, "options": options,
                         "first_short_game": f.first_short_game})
 
     def short(team: str) -> list[dict[str, Any]]:
         """Players whose median comfort count falls below the threshold, earliest first."""
-        return sorted(({"game": f.first_short_game, "player": f.player} for f in fc.for_team(team)
-                       if f.first_short_game is not None), key=lambda x: (x["game"], x["player"]))
+        return sorted(({"game": p.first_short_game, "player": p.player} for p in fc.for_team(team)
+                       if p.first_short_game is not None), key=lambda x: (x["game"], x["player"]))
 
     def risks(team: str) -> list[dict[str, Any]]:
         """The same players with the numbers for the first game they are short in."""
-        by_player = {f.player: f for f in fc.for_team(team)}
+        by_player = {p.player: p for p in fc.for_team(team)}
         out = []
         for x in short(team):
-            f = by_player[x["player"]]
-            o = next(o for o in f.games if o.game == x["game"])
-            out.append({**x, "role": f.role, "median": o.comfort_median, "p10": o.comfort_p10, "p90": o.comfort_p90,
+            p = by_player[x["player"]]
+            o = next(o for o in p.games if o.game == x["game"])
+            out.append({**x, "role": p.role, "median": o.comfort_median, "p10": o.comfort_p10, "p90": o.comfort_p90,
                         "short_share": o.short_share})
         return out
 

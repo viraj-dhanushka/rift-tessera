@@ -495,7 +495,7 @@ def scout(team: str, patch: list[str] | None = Query(default=None), since: str |
 
 @app.get("/api/forecast")
 def forecast(us: str | None = None, them: str | None = None, series: str | None = None,
-             format: str = "bo5", ruleset: str = "hard_fearless",
+             fmt: str = Query(default="bo5", alias="format"), ruleset: str = "hard_fearless",
              seed: int = Query(default=1, ge=0, le=2**31 - 1), runs: int = Query(default=2000, ge=100, le=5000),
              threshold: int = Query(default=2, ge=1, le=5)) -> dict[str, Any]:
     """Pool exhaustion forecast for both teams. With `series`, starts from that series' locked games."""
@@ -517,7 +517,6 @@ def forecast(us: str | None = None, them: str | None = None, series: str | None 
                 raise HTTPException(status_code=422, detail="choose two different teams, or a series")
             teams = (_known_team(us), _known_team(them))
             rs = _run(builtin_ruleset, ruleset)
-            fmt = format
             context = {"series": None, "played": 0}
         if fmt not in ("bo1", "bo3", "bo5"):
             raise HTTPException(status_code=422, detail=f"unknown format {fmt!r}")
@@ -781,9 +780,9 @@ class PoolImport(BaseModel):
     team: str
     rows: list[Annotated[list[Cell], Field(max_length=tables.MAX_COLS)]] = Field(max_length=tables.MAX_ROWS)
     header: int = Field(default=0, ge=0, le=tables.MAX_ROWS)
-    mapping: dict[Literal[importer.FIELDS], Annotated[int, Field(ge=0, lt=tables.MAX_COLS)]]
+    mapping: dict[importer.FieldName, Annotated[int, Field(ge=0, lt=tables.MAX_COLS)]]
     fixes: dict[Literal["champion", "player", "tier"], dict[str, str]] = {}
-    mode: Literal[importer.MODES] = "merge"
+    mode: importer.Mode = "merge"
     apply: bool = False
 
 

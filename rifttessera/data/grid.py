@@ -27,7 +27,7 @@ import json
 import math
 import os
 import statistics
-from collections import Counter, defaultdict, deque
+from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime
 from pathlib import Path
@@ -120,7 +120,7 @@ def extract(path: Path) -> dict[str, Any]:
     s = valid[0]
     final = s["final"]
     games = []
-    for g in sorted(final["games"], key=lambda g: g["sequenceNumber"]):
+    for g in sorted(final["games"], key=lambda game: game["sequenceNumber"]):
         teams = []
         for t in g["teams"]:
             players = []
@@ -128,13 +128,13 @@ def extract(path: Path) -> dict[str, Any]:
                 if p.get("participationStatus") != "active" or not p.get("character"):
                     continue
                 pos = s["pos"].get((g["id"], p["id"]))
+                others = {q["id"]: s["pos"].get((g["id"], q["id"])) for q in t["players"] if q["id"] != p["id"]}
                 kills = {u["unitName"]: u["count"] for u in p.get("unitKills") or ()}
                 players.append({"id": p["id"], "name": p["name"], "champion": p["character"]["name"],
                                 "minions": kills.get("minion", 0), "monsters": kills.get("neutralMinion", 0),
                                 "diag": statistics.median(y - x for x, y in pos) if pos else None,
-                                "near": {q["id"]: statistics.median(math.dist(u, v) for u, v in zip(pos, other))
-                                         for q in t["players"] if q["id"] != p["id"]
-                                         and pos and (other := s["pos"].get((g["id"], q["id"])))}})
+                                "near": {mate: statistics.median(math.dist(u, v) for u, v in zip(pos, theirs))
+                                         for mate, theirs in others.items() if pos and theirs}})
             teams.append({"id": t["id"], "side": t["side"], "won": bool(t.get("won")), "players": players})
         version = g.get("titleVersion") or {}
         games.append({"id": g["id"], "number": g["sequenceNumber"], "patch": version.get("name") or "",

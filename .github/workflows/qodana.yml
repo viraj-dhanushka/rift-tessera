@@ -1,42 +1,50 @@
-# JetBrains Qodana checks the Python code on every push to main and every pull request.
-# The rules and the pass mark are in qodana.yaml.
+# TEST BRANCH ONLY: try ways of giving Qodana the project's libraries.
 name: Qodana
-
 on:
   push:
-    branches: [main, qodana-setup] # TEST BRANCH ONLY
-  pull_request:
-  workflow_dispatch:
-
+    branches: [qodana-setup]
 permissions:
   contents: read
-
 jobs:
-  qodana:
-    name: Qodana
+  try:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    permissions:
-      contents: read
-      checks: write # mark problems on the lines they are in
-      pull-requests: write # post a summary on pull requests
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: project-venv
+            bootstrap: python -m venv .venv && .venv/bin/pip install --quiet -e .
+            args: ""
+          - name: python-path
+            bootstrap: pip install --quiet -e .
+            args: -e,QODANA_PYTHON_PATH=/opt/miniconda3/bin/python
     steps:
-      - name: Check out the code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha }} # empty on a push: the pushed commit is used
-          fetch-depth: 0 # a pull request is compared with main, which needs the history
+          fetch-depth: 0
           persist-credentials: false
-
+      - name: Use this variant's install step
+        env:
+          BOOTSTRAP: ${{ matrix.bootstrap }}
+        run: |
+          python3 - <<'PY'
+          import os, re, pathlib
+          p = pathlib.Path("qodana.yaml"); t = p.read_text()
+          new = "bootstrap: |\n  { ls -la /data/project; ls /data/project/.venv/bin; } > /data/results/diag.txt 2>&1\n  { " + os.environ["BOOTSTRAP"] + "; } >> /data/results/diag.txt 2>&1\n  { git status --short; which -a python; } >> /data/results/diag.txt 2>&1\n"
+          t, n = re.subn(r"(?m)^bootstrap:.*\n(?:[ ]{2}.*\n)*", lambda m: new, t); assert n == 1
+          p.write_text(t); print(t)
+          PY
       - name: Qodana scan
+        continue-on-error: true
         uses: JetBrains/qodana-action@190c8a80ad0bd07a33eab63aa7f0c2f36ce6c623 # v2026.3.4
         with:
-          upload-result: true # keep the full report with the run
-        env:
-          QODANA_TOKEN: ${{ secrets.QODANA_TOKEN }} # optional: also sends the report to Qodana Cloud
-
-      # TEST BRANCH ONLY: list every finding with its rule ID, in a form that can be read without signing in.
-      - name: List the findings
+          args: ${{ matrix.args }}
+          use-annotations: false
+          pr-mode: false
+          cache-default-branch-only: true
+      - name: Findings
         if: always()
         env:
           RESULTS: ${{ runner.temp }}/qodana/results
@@ -45,81 +53,35 @@ jobs:
           import json, os, pathlib
           root = pathlib.Path(os.environ["RESULTS"])
           esc = lambda s: s.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
-          sarif = root / "qodana.sarif.json"
-          if sarif.exists():
-              run = json.loads(sarif.read_text())["runs"][0]
-              rows = []
-              for r in run.get("results", []):
+          run = json.loads((root / "qodana.sarif.json").read_text())["runs"][0]
+          def rows(rs):
+              out = []
+              for r in rs:
                   loc = (r.get("locations") or [{}])[0].get("physicalLocation", {})
-                  rows.append("|".join([r["ruleId"], r.get("properties", {}).get("qodanaSeverity", r.get("level", "")), loc.get("artifactLocation", {}).get("uri", "-") + ":" + str(loc.get("region", {}).get("startLine", 0)), r["message"].get("text", "")[:170]]))
-              rows.sort()
-              print("\n".join(rows))
-              head = f"{len(rows)} findings; {run['tool']['driver'].get('fullName')} {run['tool']['driver'].get('version')}; inv {json.dumps(run.get('invocations', [{}])[0])[:300]}"
-              print("::notice title=FINDINGS-HEAD::" + esc(head))
-              for i in range(0, len(rows), 40):
-                  print(f"::notice title=FINDINGS-{i // 40}::" + esc("\n".join(rows[i:i + 40])))
-          else:
-              print("::notice title=NO-SARIF::" + esc("\n".join(str(p) for p in root.rglob("*"))[:3000] or "empty"))
-          def note(title, text, size=3800, parts=6):
-              text = text or "(empty)"
-              for n in range(0, min(len(text), size * parts), size):
-                  print(f"::notice title={title}-{n // size}::" + esc(text[n:n + size]))
-          note("DIAG", (root / "diag.txt").read_text() if (root / "diag.txt").exists() else "no diag.txt", parts=2)
-          if sarif.exists():
-              props = run.get("properties", {})
-              san = props.get("qodana.sanity.results", [])
-              lines = [f"{r['ruleId']}|{(r.get('locations') or [{}])[0].get('physicalLocation', {}).get('artifactLocation', {}).get('uri')}:{(r.get('locations') or [{}])[0].get('physicalLocation', {}).get('region', {}).get('startLine')}|{r['message']['text'][:110]}" for r in san]
-              note("SANITY", f"keys {sorted(props)}; {len(san)} sanity results\n" + "\n".join(lines[:60]), parts=2)
-          files = [str(p.relative_to(root)) for p in root.rglob("*") if p.is_file() and "report/" not in str(p)]
-          note("FILES", "\n".join(sorted(files)[:90]), parts=1)
-          import re
-          for log in root.rglob("idea.log"):
-              hits = [l[:260] for l in log.read_text(errors="replace").splitlines() if re.search(r"(?i)(interpreter|python ?sdk|sdk |miniconda|site-packages|unresolved|sanity)", l)]
-              note("IDEALOG", f"{log.name} {len(hits)} lines\n" + "\n".join(hits[:45]), parts=3)
-          for p in sorted(root.rglob("projectStructure/*"))[:6]:
-              note("STRUCT-" + p.name, p.read_text(errors="replace")[:3000], parts=1)
+                  out.append("|".join([r["ruleId"].replace("Inspection", ""), r.get("properties", {}).get("qodanaSeverity", r.get("level", "")), loc.get("artifactLocation", {}).get("uri", "-") + ":" + str(loc.get("region", {}).get("startLine", 0)), r["message"].get("text", "")[:150]]))
+              return sorted(out)
+          found, sanity = rows(run.get("results", [])), rows(run["properties"].get("qodana.sanity.results", []))
+          inv = run.get("invocations", [{}])[0]
+          notes = [n["message"]["text"][:200] for n in inv.get("toolExecutionNotifications", [])]
+          head = f"{len(found)} findings, {len(sanity)} sanity; exit {inv.get('exitCode')}; notes {notes}"
+          print("::notice title=HEAD::" + esc(head))
+          for i in range(0, len(found), 30):
+              print(f"::notice title=FOUND-{i // 30:02d}::" + esc("\n".join(found[i:i + 30])))
+          if sanity:
+              print("::notice title=SANITY::" + esc("\n".join(sanity[:30])))
           PY
-
-  # TEST BRANCH ONLY: plant a problem and check that the gate catches it, scanning only what changed (as on a pull request).
-  gate-check:
-    name: Gate check
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Plant a problem
-        id: plant
-        run: |
-          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          printf 'import os\n\n\ndef broken() -> int:\n    return undefined_name\n' > rifttessera/planted_problem.py
-          git config user.name test && git config user.email test@example.com
-          git add rifttessera/planted_problem.py && git commit -qm "Plant a problem"
-      - name: Qodana scan
-        id: scan
-        continue-on-error: true
-        uses: JetBrains/qodana-action@190c8a80ad0bd07a33eab63aa7f0c2f36ce6c623 # v2026.3.4
-        with:
-          args: --commit ${{ steps.plant.outputs.base }}
-          pr-mode: false
-          use-annotations: false
-          use-caches: false
-      - name: The gate must have failed because of the planted file
+      - name: Diagnostics
+        if: always()
         env:
           RESULTS: ${{ runner.temp }}/qodana/results
-          OUTCOME: ${{ steps.scan.outcome }}
         run: |
           python3 - <<'PY'
-          import json, os, pathlib
-          run = json.loads((pathlib.Path(os.environ["RESULTS"]) / "qodana.sarif.json").read_text())["runs"][0]
-          rows = [f"{r['ruleId']}|{r['locations'][0]['physicalLocation']['artifactLocation']['uri']}|{r['message']['text'][:90]}" for r in run["results"]]
-          new = [r for r in rows if "planted_problem.py" in r]
-          inv = run.get("invocations", [{}])[0]
-          text = f"outcome {os.environ['OUTCOME']}; {len(rows)} reported, {len(new)} in the planted file; exitCode {inv.get('exitCode')} {inv.get('exitCodeDescription', '')}; " + "; ".join(rows[:12])
-          print("::notice title=GATE-CHECK::" + text.replace("%", "%25").replace("\n", " "))
-          assert os.environ["OUTCOME"] == "failure" and new, text
+          import os, pathlib, re
+          root = pathlib.Path(os.environ["RESULTS"])
+          esc = lambda s: s.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+          print("::notice title=DIAG::" + esc((root / "diag.txt").read_text()[:3800]))
+          sdk = root / "projectStructure" / "SDKs.json"
+          print("::notice title=SDKS::" + esc(sdk.read_text()[:3000] if sdk.exists() else "none"))
+          log = "\n".join(l[:300] for l in (root / "log" / "idea.log").read_text(errors="replace").splitlines() if re.search(r"(?i)(venv|sdk config|QODANA_PYTHON|miniconda|pip install|requirements|headless.*sdk|PyProject)", l) and not l.startswith("\tat"))
+          print("::notice title=LOG-0::" + esc(log[:3900])); print("::notice title=LOG-1::" + esc(log[3900:7800] or "-"))
           PY

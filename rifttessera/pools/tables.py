@@ -229,7 +229,7 @@ def _shared_strings(z: zipfile.ZipFile) -> list[str]:
     buf: list[str] = []
     at = {"t": False, "phonetic": False}
 
-    def start(tag, a):
+    def start(tag, _a):
         if tag == "si":
             buf.clear()
         elif tag == "rPh":
@@ -279,7 +279,7 @@ def _date_styles(z: zipfile.ZipFile) -> set[int]:
     _parse(_part(z, "xl/styles.xml"), start, end)
     built_in = {str(n) for n in (*range(14, 18), 22)}
     # Look for a day or year outside quoted text, escapes and [colour] parts.
-    dates = {k for k, code in custom.items() if re.search("[dy]", re.sub(r'"[^"]*"|\\.|\[[^\]]*\]', "", code.lower()))}
+    dates = {k for k, code in custom.items() if re.search("[dy]", re.sub(r'"[^"]*"|\\.|\[[^]]*]', "", code.lower()))}
     return {i for i, f in enumerate(formats) if f in built_in | dates}
 
 
@@ -330,13 +330,13 @@ def _sheet_rows(xml: bytes, shared: list[str], date_styles: set[int], epoch: dat
         return []
     # A name merged down over several rows belongs to each of them. Merged titles across columns stay one cell.
     for col, first, last in merges[:MAX_ROWS]:
-        value = cells.get(first, {}).get(col)
-        if value:
+        merged = cells.get(first, {}).get(col)
+        if merged:
             for n in range(first + 1, last + 1):
                 if n > MAX_ROWS:
                     break
                 if n in cells:
-                    cells[n].setdefault(col, value)
+                    cells[n].setdefault(col, merged)
     width = max(max(r) for r in cells.values()) + 1
     return [[cells.get(n, {}).get(c, "") for c in range(width)] for n in range(1, max(cells) + 1)]
 

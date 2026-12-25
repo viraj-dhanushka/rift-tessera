@@ -128,7 +128,7 @@ def _solve(a: list[list[float]], b: list[float]) -> list[float]:
     n = len(b)
     m = [row[:] + [b[i]] for i, row in enumerate(a)]
     for c in range(n):
-        p = max(range(c, n), key=lambda r: abs(m[r][c]))
+        p = max(range(c, n), key=lambda row: abs(m[row][c]))
         m[c], m[p] = m[p], m[c]
         if abs(m[c][c]) < 1e-12:
             raise ValueError("singular system while fitting the win model")
@@ -241,7 +241,7 @@ class WinModel:
             pts = 100 * (p - self.predict_vector(without))
             b, r = values[f.key]
             factors.append(Factor(f.key, f.label, round(b, 3), round(r, 3), round(self.weights[i + 1], 4), round(pts, 2)))
-        factors.sort(key=lambda f: (-abs(f.points), f.key))
+        factors.sort(key=lambda factor: (-abs(factor.points), factor.key))
         return Estimate(round(p, 4), self.version, "estimate", tuple(factors), round(_sigmoid(self.weights[0]), 4))
 
 
@@ -401,7 +401,7 @@ def train(matches: Sequence[MatchRecord], pools: Mapping[str, Sequence[PoolEntry
     With `history`, every feature of a series (pools, form, priority) comes only from matches on
     earlier days. Use it for real matches, whose pools are derived from the same games: without it a
     pick would help to put itself in the pool."""
-    ordered = sorted(matches, key=lambda m: (m.date, m.id))
+    ordered = sorted(matches, key=lambda match: (match.date, match.id))
     if len(ordered) < 5:
         raise ValueError("not enough series to train and hold out")
     cut = max(1, round(len(ordered) * (1 - holdout_share)))
@@ -416,7 +416,7 @@ def train(matches: Sequence[MatchRecord], pools: Mapping[str, Sequence[PoolEntry
         past, by_part = _History(history), ([], [])
         used: tuple[list, list] = ([], [])
         first_held_out = ordered[min(cut, len(ordered) - 1)].date
-        for date, day in groupby(ordered, key=lambda m: m.date):
+        for date, day in groupby(ordered, key=lambda match: match.date):
             today, held = list(day), date >= first_held_out
             for m in today:
                 if past.ready(m):

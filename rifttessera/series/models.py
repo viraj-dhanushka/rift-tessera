@@ -107,7 +107,7 @@ class Series:
 
     @property
     def team_names(self) -> tuple[str, str]:
-        return (self.team_a.name, self.team_b.name)
+        return self.team_a.name, self.team_b.name
 
     def team(self, name: str) -> Team:
         for t in (self.team_a, self.team_b):
@@ -162,4 +162,4 @@ class MatchRecord:
 
     @property
     def team_names(self) -> tuple[str, str]:
-        return (self.team_a.name, self.team_b.name)
+        return self.team_a.name, self.team_b.name

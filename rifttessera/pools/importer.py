@@ -11,14 +11,16 @@ import difflib
 import io
 import re
 from dataclasses import dataclass, replace
-from typing import Iterable, Mapping, Sequence
+from typing import Iterable, Literal, Mapping, Sequence, get_args
 
 from rifttessera.data.champions import ChampionList
 from rifttessera.series.models import ROLES, PoolEntry, Team, Tier
 
-FIELDS = ("player", "role", "champion", "tier", "note", "games", "win_rate")
+FieldName = Literal["player", "role", "champion", "tier", "note", "games", "win_rate"]
+FIELDS: tuple[FieldName, ...] = get_args(FieldName)
 SKIP = "__skip__"  # a fix that leaves the value's rows out
-MODES = ("merge", "replace")
+Mode = Literal["merge", "replace"]
+MODES: tuple[Mode, ...] = get_args(Mode)
 
 HEADERS = {
     "player": ("player", "players", "name", "playername", "summoner", "summonername", "ign"),
@@ -164,16 +166,16 @@ def preview_import(rows: Sequence[Sequence[str]], header: int, mapping: Mapping[
     seen: dict[tuple[str, str], int] = {}
     above = ("", None)  # the last player or role that was filled in, and who it turned out to be
 
-    def ask(field: str, value: str, row: int, options: Iterable[str], text: str) -> str | None:
+    def ask(field: str, value: str, number: int, options: Iterable[str], text: str) -> str | None:
         """Record the unknown value; return the user's answer if there is a valid one."""
         valid = {"champion": lambda v: v in champions, "player": lambda v: v in roster,
                  "tier": lambda v: tier_of(v) is not None}[field]
-        fix = fixes.get(field, {}).get(value)
-        fix = fix if fix == SKIP or (fix is not None and valid(fix)) else None
-        it = issues.setdefault((field, value), {"rows": [], "options": [], "text": text, "fix": fix})
-        it["rows"].append(row)
+        answer = fixes.get(field, {}).get(value)
+        answer = answer if answer == SKIP or (answer is not None and valid(answer)) else None
+        it = issues.setdefault((field, value), {"rows": [], "options": [], "text": text, "fix": answer})
+        it["rows"].append(number)
         it["options"] = list(dict.fromkeys([*it["options"], *options]))
-        return fix
+        return answer
 
     for n, row in enumerate(rows, 1):
         if n <= header or not any(c.strip() for c in row):
