@@ -124,3 +124,19 @@ One entry per delegated task: what was asked, what the agent got wrong, how it w
 **Why:** Qodana reads the code but does not run it, so the tests ran only on our own computer.
 
 **Result:** GitHub now runs all of them on Python 3.11 and 3.13, using only generated sample data.
+
+## 28 Dec 2026: early-game cards, F8 (Claude Code)
+
+**Asked:** continue with the next feature in the plan.
+
+**What went wrong, and the fix**
+
+- The plan warned not to promise jungle paths before checking the data. Camps are indeed not recorded, but where the jungler stands when they appear shows where the jungler starts in 96% of cases. The card shows that, and says the full route is not available.
+- The first rule for a "clear" difference tested ten figures on each card separately, so chance alone would have produced headlines. The limit is now shared over the card.
+- Even then, only 11 of 454 real cards named a difference, which chance could explain. The card now says so next to the claim.
+- The summary could say the same thing twice ("top half" and "bottom half"). It now names one difference per topic.
+- Opening a card put the focus on its first explained word, so Escape closed that explanation and not the card.
+- A review found a card saying "no clear difference" when there were too few other games to compare. It now says so.
+- The review also found generated dragons coming back too soon, and a write-up that still said this feature was not built.
+
+**Result:** the figures agree with GRID's own flags wherever they exist. The public demo has the same cards on generated data, with habits the tests can check for.

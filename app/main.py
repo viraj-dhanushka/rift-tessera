@@ -38,6 +38,7 @@ from rifttessera.prepsheet.sheet import prep_sheet
 from rifttessera.recommend.budget import Budget, BudgetError, Objective, budget_view, check_pick, situation, suggest_picks
 from rifttessera.recommend.deny import deny_recommendations
 from rifttessera.scouting.common import DEFAULT_MIN_SAMPLE, Filter
+from rifttessera.scouting.macro import macro_view
 from rifttessera.scouting.shift import shift_map
 from rifttessera.scouting.tendencies import draft_dna
 from rifttessera.scouting.view import dna_view, filter_options, forecast_view, make_filter, shift_view
@@ -538,7 +539,22 @@ def scout(team: str, patch: list[str] | None = Query(default=None), since: str |
         "options": filter_options(matches, team),
         "dna": {**dna_view(dna), "sources": _source_names(dna.sources)},
         "shift": shift_view(sm),
+        "macro": macro_view(matches, state.data.early, team, None, flt, min_sample),
     }
+
+
+@app.get("/api/macro")
+def macro(team: str, champion: str, patch: list[str] | None = Query(default=None), since: str | None = None,
+          until: str | None = None, min_sample: int = Query(default=DEFAULT_MIN_SAMPLE, ge=1, le=50)) -> dict[str, Any]:
+    """Macro context card (F8): how this team's early game goes with this champion, and without it."""
+    _known_team(team)
+    name = state.service.champions.match(champion)
+    if name is None:
+        raise HTTPException(status_code=404, detail=f"{champion!r} is not in the champion list")
+    card = macro_view(state.data.matches, state.data.early, team, name, make_filter(patch, since, until), min_sample)
+    for g in card["from_games"]:
+        g["event"] = state.data.events.get(g["series"], "")
+    return {**card, "data_source": state.data.info()}
 
 
 @app.get("/api/forecast", dependencies=SLOW)

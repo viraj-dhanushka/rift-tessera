@@ -1,6 +1,6 @@
 # Rift Tessera: feature specification
 
-Status: F1 to F7 and F10 to F12 are built, except style drift in F2. F8, F9 and F13 are not. `docs/PLAN.md` has the details.
+Status: F1 to F8 and F10 to F12 are built, except style drift in F2. F9 and F13 are not. `docs/PLAN.md` has the details.
 Category: Cloud9 x JetBrains "Sky's The Limit" Hackathon 2026, Category 2 (LoL: Macro Scouting & Draft Management System).
 Deadline: 12 Jan 2027, 11:00 PT.
 
@@ -219,7 +219,7 @@ Each feature lists purpose, behaviour, acceptance criteria (EARS style), data an
 
 ---
 
-### F8. Macro Context Cards (P2, needs GRID fields confirmed)
+### F8. Macro Context Cards (P2)
 
 **Purpose.** Supporting macro context for draft insights, as the brief describes.
 
@@ -231,7 +231,7 @@ Each feature lists purpose, behaviour, acceptance criteria (EARS style), data an
 - The system shall compute only metrics the loaded data supports, and shall list others as "not available".
 - Every card value shall show its sample size.
 
-**Note.** Open the GRID dataset first and record which fields exist (events, timestamps, positions). Do not promise jungle pathing until positions or camp events are confirmed.
+**Confirmed on the GRID data (28 Dec 2026).** Objectives, kills, team gold and player positions are recorded with the game clock. Jungle camps are not, so a card shows which half of the map the jungler starts in, worked out from positions, and lists the full route as "not available". `docs/GRID_DATA.md` has the checks.
 
 ---
 

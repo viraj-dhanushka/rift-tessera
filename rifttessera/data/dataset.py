@@ -14,7 +14,7 @@ from typing import Any
 
 from rifttessera.model.win import HistoryRule
 from rifttessera.pools.derive import DEFAULT_RULE, PoolRule, derive_entries
-from rifttessera.series.models import ROLES, MatchRecord, Player, PoolEntry, Team
+from rifttessera.series.models import ROLES, EarlyGames, MatchRecord, Player, PoolEntry, Team
 
 from . import sample
 from .champions import ChampionList, load_champions, with_observed_roles
@@ -35,6 +35,7 @@ class Dataset:
     demo_match: str | None = None  # replay this series in the demo; None picks a suitable one
     events: dict[str, str] = field(default_factory=dict, repr=False)  # series id -> event and stage
     history: HistoryRule | None = None  # set for real matches: train only on what came before
+    early: EarlyGames = field(default_factory=dict, repr=False)  # how each team's early games went (F8)
     own_copy: bool = False  # public demo: each visitor has a private copy, and the banner says so
 
     def team(self, name: str) -> Team:
@@ -47,7 +48,7 @@ class Dataset:
 def sample_dataset(seed: int = 7) -> Dataset:
     d = sample.generate(seed)
     return Dataset(d.source, "Generated sample data. Not real match data.", d.teams, dict(d.pools), d.matches,
-                   load_champions(), ("Granite Owls", "Ember Tide"), seed=seed)
+                   load_champions(), ("Granite Owls", "Ember Tide"), seed=seed, early=d.early)
 
 
 def current_teams(matches: tuple[MatchRecord, ...]) -> tuple[Team, ...]:
@@ -83,13 +84,13 @@ def derived_pools(matches: tuple[MatchRecord, ...], teams: tuple[Team, ...],
 
 def grid_dataset(path: Path | None = None) -> Dataset:
     from . import grid
-    matches, events, info = grid.load_store(path or grid.STORE)
+    matches, events, info, early = grid.load_store(path or grid.STORE)
     teams = current_teams(matches)
     text = (f"Official GRID match data, {info['first_date']} to {info['last_date']}: {info['series']} series, "
             f"{info['games']} games. Licensed for the hackathon only.")
     return Dataset(grid.SOURCE, text, teams, derived_pools(matches, teams), matches,
                    with_observed_roles(load_champions(), matches), ("Cloud9 Kia", "LYON"),
-                   demo_match="3000378", events=events, history=HistoryRule())
+                   demo_match="3000378", events=events, history=HistoryRule(), early=early)
 
 
 def load_dataset(choice: str | None = None) -> Dataset:

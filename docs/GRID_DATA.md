@@ -5,7 +5,7 @@ The hackathon's League of Legends match data from GRID, how Rift Tessera uses it
 ## Set up
 
 1. Clone the starter repository **beside** this one, never inside it: `stl-hackathon-2026-grid-starter`. Only `lol/` and `meta/` are needed (about 380 MB; the whole clone is about 730 MB). `STL_DATA_DIR` points to another location.
-2. Build the local store (about 35 seconds): `python -m rifttessera.data.grid`. It writes `data/grid/rift.duckdb` (about 2 MB, gitignored).
+2. Build the local store (about 40 seconds): `python -m rifttessera.data.grid`. Build it again if the app says it was built by a different version. It writes `data/grid/rift.duckdb` (about 2 MB, gitignored).
 3. Start the app. It uses the store when it exists.
 
 `RIFT_DATA` chooses the data: `auto` (default), `grid`, or `sample`. **For the public demo use `RIFT_PUBLIC=1`**, which always uses sample data and gives each visitor a private copy ([DEPLOY.md](DEPLOY.md)). Tests always run on sample data and invented events.
@@ -37,6 +37,8 @@ Each valid series file becomes one match with teams, roles, ordered picks and ba
 - **Roles.** Rosters are not in role order. The jungler killed the most jungle monsters, the support the fewest minions of the rest, the bot laner stood closest to the support, and mid stood nearer the middle than top. A player's usual role is then used where the five usual roles fit together. This matches the evidence from the single game in 3,218 of 3,381 lineups (95%). An earlier version used map position alone and matched only 74%, because teams swap lanes.
 - **Fearless.** No file states the rule set. A Bo3 or Bo5 with no champion picked twice is recorded as hard Fearless.
 - **Who drafts first.** Since 2026 this is not always blue. It is read from the recorded draft.
+- **Early game.** First blood, objectives and gold are read by the game's own clock, which stops during pauses. First blood and the time of each team's first objective agree with the feed's own records in all 3,388 cases (two teams in 1,694 games), and the first dragon in all 2,864 that the feed marks. Gold is the reading closest to 10 and 15 minutes, at most 15 seconds away.
+- **Jungle start.** Camps are not recorded. The start comes from where the jungler stands in the first 35 seconds after the camps appear. It is clear in 3,238 of 3,388 cases (96%): 3,038 in one half of the map and 200 in the opponent's jungle. The rest are left out. As a check, about a minute later the jungler was at a camp in the other half in 87% of the cases where they were at one of their own camps.
 - **Pools.** From each player's last 60 games: comfort is 4 or more picks, playable 2 to 3, emergency 1. This is a rule of thumb, not a coach's judgement.
 
 ## Win model on GRID data
@@ -57,6 +59,10 @@ The gain over the first version is 0.0111, 95% interval 0.0020 to 0.0212 (resamp
 This does not show that drafts do not matter. With a planted effect, the same test found a strong draft effect only about half the time, so about 1,200 games are too few to measure a modest one. The model card in the app repeats the draft comparison each time the model is trained. `HistoryRule(use_draft=True)` puts the draft back.
 
 The test games have now been used to compare models. Judge further changes on the earlier games, and treat any new score on these as slightly optimistic.
+
+## Do champions change a team's early game?
+
+Rarely in a way we can measure. We looked at the 12 most played champions of each of the 44 teams. Of the 454 cards with at least 5 games, 11 (2.4%) name a clear difference. The rule allows up to 5% by chance alone, so those 11 may not be real. The cards say this, and are context for a coach, not advice.
 
 ## Known limits
 

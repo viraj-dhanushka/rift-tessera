@@ -33,9 +33,9 @@ PyCharm (backend, tests, debugger), WebStorm (front end), DataSpell (GRID explor
 - **Week 2 (29 Dec to 4 Jan).** F1 and F2 on GRID and sample data. Draft Room UI. Forecast (F5). Train the first win model in DataSpell (F4).
 - **Week 3 (5 to 11 Jan).** Win bar in the UI, deny recommendations (F6), champion budget (F7) if time allows, prep sheet (F11). Deploy the demo, Qodana, README, write-ups, video, workflow story. Submit by 11 Jan.
 
-## Progress (25 Dec 2026)
+## Progress (28 Dec 2026)
 
-Built and tested (204 tests, `pytest`):
+Built and tested (229 tests, `pytest`):
 - Help for newcomers (`app/web/src/help.ts`):
   - An introduction on every page that can be hidden, a "New here?" window with the pages and the words used, and dotted words that explain themselves.
   - A 3-step guided example in the Draft Room, written from the series on screen.
@@ -92,6 +92,12 @@ Built and tested (204 tests, `pytest`):
   - Import can add and update, or replace the pools of the players in the file. A win rate without its number of games is left out, and says so.
   - Pools can be edited by hand, built from the last N games (labelled "derived"), undone, reset, and exported to CSV that imports back unchanged.
   - Pools are kept in memory, like the rest of the app, so they last until it restarts.
+- F8 Macro Context Cards (`rifttessera/scouting/macro.py`, `/api/macro`):
+  - Choosing a champion on the Scouting page, or a picked champion in the Draft Room, opens a card. It shows the team's jungle start, first objective and time, first blood, first dragon, and gold at 10 and 15 minutes.
+  - Each figure is shown for the games with the champion and the team's other games, with the number of games. The games behind the card are listed.
+  - The card names a difference only if it would rarely happen by chance (Fisher's exact test at 5%, shared over the rates on the card), and still says it could be chance.
+  - Scouting also shows the same figures for the team as a whole. The cards use the page's patch, date and sample filters.
+  - The win model does not read any of this, because it happens after the draft.
 - F11 Prep Sheet (`rifttessera/prepsheet/sheet.py`, `/api/series/{id}/prep`, page `/prep`):
   - One printable page per opponent: top 5 tendencies, picks by game number, Fearless shifts, pinned moves, targets and risks, and the chosen plan with each player's planned pool.
   - Every rate shows its count and total, and every estimate its runs and seed. The footer states the build date, patches, scouting dates, rule set, seeds and win model version.
@@ -111,7 +117,7 @@ Built and tested (204 tests, `pytest`):
 - Tests on GitHub (`.github/workflows/tests.yml`): all of them on Python 3.11 and 3.13, on every push to `main` and every pull request.
 
 Not built yet:
-- Features: F8, F9, F13, and style drift in F2 (needs a composition tag file).
+- Features: F9, F13, and style drift in F2 (needs a composition tag file).
 - Submission: hosting the demo, work in the other JetBrains tools and the rest of the README section about them, the video.
 
 ## Demo (3 min)

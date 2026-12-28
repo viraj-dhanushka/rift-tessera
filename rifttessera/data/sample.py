@@ -8,6 +8,9 @@ tests use to check that scouting recovers them. Nothing here is real match data.
 Game results: the blue-side win chance is the strength share (with a small blue-side edge),
 plus COMFORT_EDGE for each comfort pick blue has more than red, clamped to [0.1, 0.9]. So the
 draft matters a little, and the win model (F4) has a known effect to recover.
+
+Early games (F8) are drawn afterwards from their own random stream, so they change no draft or result. Each
+team has a usual jungle start, and one bot champion it plays towards the dragon with.
 """
 from __future__ import annotations
 
@@ -16,7 +19,8 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from rifttessera.series.locks import compute_locks
-from rifttessera.series.models import ROLES, DraftAction, Game, MatchRecord, Phase, Player, PoolEntry, Side, Team, Tier
+from rifttessera.series.models import (ROLES, DraftAction, EarlyGame, EarlyGames, Game, MatchRecord, Phase, Player,
+                                       PoolEntry, Side, Team, Tier)
 from rifttessera.series.rules import RuleSet, builtin_ruleset
 
 from .champions import ChampionList, load_champions
@@ -40,6 +44,17 @@ class TeamTruth:
 
 
 @dataclass(frozen=True)
+class EarlyTruth:
+    """A team's early-game habits, given by the generator (F8)."""
+    start: str          # its usual jungle start: "top" or "bottom"
+    dragon_champion: str  # with this champion it goes for the dragon, so the jungler starts top and clears down
+
+
+USUAL_START = 0.7    # how often a team uses its usual jungle start
+DRAGON_WEIGHT = 5.0  # how much more it wants the dragon with its dragon champion
+
+
+@dataclass(frozen=True)
 class SampleData:
     seed: int
     source: str
@@ -47,6 +62,8 @@ class SampleData:
     pools: dict[str, tuple[PoolEntry, ...]]  # team name -> pool entries
     matches: tuple[MatchRecord, ...]
     truth: dict[str, TeamTruth] = field(repr=False)
+    early: EarlyGames = field(repr=False)
+    early_truth: dict[str, EarlyTruth] = field(repr=False)
 
     def team(self, name: str) -> Team:
         return next(t for t in self.teams if t.name == name)
@@ -79,7 +96,45 @@ def generate(seed: int = 7, series_per_pair: int = 6, champions: ChampionList | 
                     id=f"gen-{seed}-{n:03d}", source=SOURCE, date=(day + timedelta(days=n)).isoformat(),
                     patch=PATCHES[min(len(PATCHES) - 1, n * len(PATCHES) // (series_per_pair * 15 + 1))],
                     format=fmt, ruleset_name=rs.name, team_a=a, team_b=b, games=tuple(games)))
-    return SampleData(seed, SOURCE, tuple(teams), pools, tuple(matches), truth)
+    early, early_truth = _early_games(seed, teams, pools, matches)
+    return SampleData(seed, SOURCE, tuple(teams), pools, tuple(matches), truth, early, early_truth)
+
+
+def _early_games(seed: int, teams: list[Team], pools: dict[str, tuple[PoolEntry, ...]],
+                 matches: list[MatchRecord]) -> tuple[EarlyGames, dict[str, EarlyTruth]]:
+    rnd = random.Random(f"early games {seed}")
+    habits = {}
+    for t in teams:
+        bot = t.player_name("bot")
+        favourite = next(e.champion for e in pools[t.name] if e.player == bot and e.tier is Tier.COMFORT)
+        habits[t.name] = EarlyTruth(rnd.choice(["top", "bottom"]), favourite)
+    out: EarlyGames = {}
+    for m in matches:
+        for g in m.games:
+            sides = (g.blue, g.red)
+            to_dragon = {t: habits[t].dragon_champion in {a.champion for a in g.picks(t)} for t in sides}
+            want = [DRAGON_WEIGHT if to_dragon[t] else 1.0 for t in sides]
+            # The team that goes for the dragon leaves the void grubs, and the Herald is open.
+            taken = []
+            for what, at, spread, weights in (("dragon", 300, 240, want), ("dragon", 300, 200, want),
+                                              ("void grubs", 480, 150, want[::-1]), ("Rift Herald", 900, 180, (1, 1))):
+                if what == "dragon" and taken:
+                    at += taken[0][0]  # the next dragon appears five minutes after the last one was killed
+                taken.append((at + int(rnd.random() * spread), what, rnd.choices(sides, weights)[0]))
+            taken.sort()
+            dragon = next(team for _, what, team in taken if what == "dragon")
+            blood = rnd.choices(sides, [1.3 if t == g.winner else 1.0 for t in sides])[0]
+            ahead = 1 if g.winner == g.blue else -1
+            lead_10 = round(rnd.gauss(250 * ahead, 800))
+            lead_15 = round(1.4 * lead_10 + rnd.gauss(350 * ahead, 900))
+            for t, sign in ((g.blue, 1), (g.red, -1)):
+                usual = habits[t].start
+                start = usual if rnd.random() < USUAL_START else "bottom" if usual == "top" else "top"
+                if to_dragon[t] and rnd.random() < 0.8:
+                    start = "top"
+                at, what = next(((at, what) for at, what, team in taken if team == t), (None, "none"))
+                out[(m.id, g.number, t)] = EarlyGame(blood == t, what, at, dragon == t, sign * lead_10, sign * lead_15, start)
+    return out, habits
 
 
 def _make_team(rnd: random.Random, champs: ChampionList, name: str, meta: tuple[str, ...]):

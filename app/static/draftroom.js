@@ -1,6 +1,7 @@
 // Rift Tessera Draft Room (F3, F12 UI). Renders the server's draft view; holds no draft rules itself.
 import { $, api, fill, formatName, h, linkPages, plural, post, RULE_MEANS, ruleName, showSource, sourceLine, toast } from "./common.js";
 import { initHelp, refreshGuide, setGuide, startGuide, term } from "./help.js";
+import { champCard } from "./macro.js";
 // ---------- state ----------
 const ROLES = ["top", "jungle", "mid", "bot", "support"];
 const STATUS_TEXT = {
@@ -380,7 +381,7 @@ function renderTeam(el, v, side) {
     });
     const pickEls = Array.from({ length: totalPicks }, (_, i) => {
         const a = picks[i];
-        return h("div", { class: `pick${a ? " filled" : ""}${i === nowPick ? " slot-now" : ""}` }, h("span", { class: "role" }, a?.role ?? (i === nowPick ? "now" : `pick ${i + 1}`)), h("span", {}, h("div", { class: "champ" }, a ? a.champion : "—"), a?.player ? h("div", { class: "player" }, a.player) : null));
+        return h("div", { class: `pick${a ? " filled" : ""}${i === nowPick ? " slot-now" : ""}` }, h("span", { class: "role" }, a?.role ?? (i === nowPick ? "now" : `pick ${i + 1}`)), h("span", {}, h("div", { class: "champ" }, a ? champCard(team, a.champion) : "—"), a?.player ? h("div", { class: "player" }, a.player) : null));
     });
     fill(el, h("div", { class: "tp-head" }, h("span", {}, h("span", { class: "tp-name" }, team), team === v.series.us ? h("span", { class: "tp-us" }, "US") : null), h("span", { class: "tp-side" }, `${side} side`)), h("div", { class: "tp-label" }, term("ban", "Bans")), h("div", { class: "bans" }, ...banEls), h("div", { class: "tp-label" }, term("pick", "Picks")), h("div", { class: "picks" }, ...pickEls), h("div", { class: "tp-locks" }, `${plural(v.locked_count[team] ?? 0, "champion")} can't be used by ${team}: picked in earlier games.`));
 }

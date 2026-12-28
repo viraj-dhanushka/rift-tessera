@@ -10,20 +10,28 @@ It is built around the two coaching questions in the Category 2 brief, for Cloud
 
 ## Question 1: which pick and ban habits repeat most often?
 
-*Scouting page, section 1.*
+*Scouting page, the section marked 1.*
 
 - For the chosen opponent we count bans, bans against them, early picks, pairs of champions banned together, and whether each role picks before or after its opponent.
 - Bans and early picks are counted by side, because blue and red draft differently.
 - The five habits with the highest rate are listed first. A rate out of too few games (fewer than 5 by default, adjustable) is marked "low sample" and never ranked.
-- Every rate is shown as a count, such as "37/59 games". Filters for patch and date recalculate both scouting sections, but not the pool forecast.
+- Every rate is shown as a count, such as "37/59 games". Filters for patch and date recalculate all the scouting sections, but not the pool forecast.
 
 ## Question 2: how does their draft change in Fearless Games 3, 4 and 5?
 
-*Scouting page, section 2.*
+*Scouting page, the section marked 2.*
 
 - Picks and bans are counted separately for each game number, using Fearless series only.
 - **Saved for later** marks champions they rarely pick in Games 1 and 2 but do pick in Games 3 to 5. The rule is printed on the page.
 - **Fallbacks** show what each role turns to when its usual champion is gone.
+
+## Supporting detail: the early game
+
+*Scouting page, and by choosing a picked champion in the Draft Room.*
+
+- For any champion a team has picked, a card compares the games with it and the team's other games: where the jungler starts, the first objective and its time (whenever it comes), first blood, the first dragon, and gold at 10 and 15 minutes.
+- The match data does not record jungle camps, so the full jungle route is listed as not available. The starting half of the map comes from the jungler's position when the camps appear.
+- A difference is named only when chance would rarely produce it. On real matches that happened on 11 of 454 cards, which chance alone could explain, so the card says so. We treat these cards as context, not advice.
 
 ## From scouting to decisions
 
@@ -67,7 +75,7 @@ In the public demo the bar does move with picks, but not with bans. The sample d
 - Roles are worked out from play. In 95% of lineups, the result for one game agreed with the players' usual roles. There is no official role list to check against.
 - Pick suggestions have not been tested against what real teams went on to do. They are estimates of pool pressure, not of wins.
 - No professional coach has used the tool yet.
-- Macro context, such as jungle paths and early objectives, is not built.
+- Macro context covers the early game only. The match data does not record full jungle routes, and the cards rarely find a clear difference between champions.
 
 ## Checks
 

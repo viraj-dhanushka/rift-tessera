@@ -13,6 +13,7 @@ How it works and how well: [docs/METHODOLOGY.md](docs/METHODOLOGY.md). Full spec
 
 - **Opponent Draft DNA:** the pick and ban tendencies an opponent repeats most, with counts and sample sizes.
 - **Fearless Shift Map:** how the opponent's priorities change from Game 1 to Game 5, which champions they save for later, and what they fall back to.
+- **Early-game cards:** how a team plays the early game when it picks a champion, next to its other games: jungle start, first objective, first blood and gold.
 - **Fearless Draft Room:** simulate or track a Bo1, Bo3 or Bo5 under hard or soft Fearless rules, with both teams' remaining pools.
 - **Live win-probability bar:** an estimate of each side's chances, with a model card showing its accuracy. On sample data it moves with each pick. On real matches it rests on team strength and the series score, because the draft did not measurably improve predictions.
 - **Pool exhaustion forecast:** in which game each player, on either team, runs out of comfortable picks.
@@ -52,9 +53,10 @@ Then open http://127.0.0.1:8000. No GRID data, login or API keys are needed; wit
 
 - **Draft Room** (`/`): opens on a demo Bo5 with Games 1 and 2 locked and Game 3 ready to draft. The win bar shows the model's estimate. On sample data, hover a champion during a pick to see how it would change the estimate. The "How accurate is this?" link shows the model's accuracy and calibration. Under the grid, "What to pick or ban next" lists picks that take a champion from the opponent for the rest of the series, and bans for this game, each with its evidence. Useful picks your own players can play come first.
 - **Series Budget** (`/budget`): plans which champion each player uses in each remaining game, and compares two plans side by side. Plans are copies, so the live series never changes.
-- **Scouting** (`/scout`): has three sections.
+- **Scouting** (`/scout`): has four sections. Choose an underlined champion name in the first three, or a picked champion in the Draft Room, to open its early-game card.
   - The first shows the habits the opponent repeats (Draft DNA).
-  - The second shows how they change in later Fearless games (Shift Map).
+  - The second shows how they play the early game.
+  - The third shows how they change in later Fearless games (Shift Map).
   - The pool forecast covers both teams. It can start from the live series' locked games. The Draft Room's "Pool forecast" button opens it that way.
 - **Pools** (`/pools`): imports a CSV or `.xlsx` file, with a screen to match its columns and fix names it does not know. Pools can also be edited by hand, built from match data and exported. Changes last until the app restarts, so export to keep them.
 - **Prep Sheet** (`/prep`): one page per opponent to print or save as a PDF. It puts the scouting, your pinned moves, who runs short and your chosen plan together, with the sample size behind every figure.

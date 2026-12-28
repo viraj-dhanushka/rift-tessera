@@ -91,7 +91,8 @@ def source(tmp_path):
 def build(src):
     out = src / "store.duckdb"
     info = grid.build(src, out, workers=1)
-    return (*grid.load_store(out), info)
+    matches, events, stored, _ = grid.load_store(out)
+    return matches, events, stored, info
 
 
 def test_build_and_load_keep_drafts_roles_and_event(source):

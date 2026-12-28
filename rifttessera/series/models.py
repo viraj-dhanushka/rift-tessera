@@ -168,3 +168,22 @@ class MatchRecord:
     @property
     def team_names(self) -> tuple[str, str]:
         return self.team_a.name, self.team_b.name
+
+
+@dataclass(frozen=True)
+class EarlyGame:
+    """How one team's early game went (F8). None means the data does not say. Times are game-clock seconds.
+
+    Kept apart from Game so that nothing a draft or the win model reads can see what happened after the draft."""
+    first_blood: bool | None = None      # this team got the first kill
+    objective: str | None = None         # this team's first of OBJECTIVES, or "none" if it took none
+    objective_at: int | None = None
+    first_dragon: bool | None = None     # this team killed the game's first dragon
+    gold_10: int | None = None           # gold earned minus the opponent's, at 10 minutes
+    gold_15: int | None = None
+    jungle_start: str | None = None      # one of JUNGLE_STARTS
+
+
+OBJECTIVES = ("dragon", "void grubs", "Rift Herald")
+JUNGLE_STARTS = ("top", "bottom", "enemy")  # which half of the map the jungler starts in, or the opponent's jungle
+EarlyGames = dict[tuple[str, int, str], EarlyGame]  # (match id, game number, team name)

@@ -1,7 +1,8 @@
 // Rift Tessera Scouting (F1 Draft DNA, F2 Fearless Shift Map, F5 forecast). Renders the server's
 // scouting view; every number on screen arrives with its count and sample size.
-import { $, api, fill, formatName, h, ruleName, showSource, sourceLine, toast } from "./common.js";
+import { $, api, fill, formatName, h, plural, ruleName, showSource, sourceLine, toast } from "./common.js";
 import { initHelp, term } from "./help.js";
+import { champCard, macroTable, notRecorded } from "./macro.js";
 // ---------- state (mirrored in the URL so a view can be shared) ----------
 const params = new URLSearchParams(location.search);
 const st = {
@@ -45,11 +46,23 @@ function table(headers, rows, empty) {
     return h("table", { class: "data" }, h("thead", {}, h("tr", {}, ...headers.map(x => h("th", { scope: "col" }, x)))), h("tbody", {}, ...rows.map(r => h("tr", {}, ...r.map((c, i) => (i === 0 ? h("th", { scope: "row" }, c) : h("td", {}, c)))))));
 }
 const roles = (rs) => rs.map(r => `${r.role}${rs.length > 1 ? ` ${r.count}` : ""}`).join(" · ");
+/** The filters on screen, so a card uses the same games as the page. */
+function filterQuery() {
+    const q = new URLSearchParams({ min_sample: String(st.minSample) });
+    for (const p of st.patches)
+        q.append("patch", p);
+    if (st.since)
+        q.set("since", st.since);
+    if (st.until)
+        q.set("until", st.until);
+    return q;
+}
+const played = (champion) => champCard(st.team, champion, filterQuery);
 // ---------- Q1: Draft DNA ----------
 function renderDNA(d) {
     fill($("top5"), ...(d.top.length ? d.top.map((t, i) => h("li", { class: `top-item k-${t.kind}` }, h("span", { class: "top-n" }, i + 1), h("span", { class: "top-text" }, t.text, h("span", { class: "kind" }, t.kind.replace("_", " "))), rateEl(t.rate))) : [h("li", { class: "muted" }, `Fewer than ${d.min_sample} games match these filters, so nothing is ranked.`)]));
     const champRows = (xs, withRoles = false) => xs.map(s => [
-        s.champion, ...(withRoles ? [h("span", { class: "muted" }, roles(s.roles))] : []),
+        withRoles ? played(s.champion) : s.champion, ...(withRoles ? [h("span", { class: "muted" }, roles(s.roles))] : []),
         rateEl(s.overall), rateEl(s.blue, { side: "blue", compact: true }), rateEl(s.red, { side: "red", compact: true }),
     ]);
     fill($("bans-by"), table(["Champion", "All games", "Blue side", "Red side"], champRows(d.bans_by), "No bans in these games."));
@@ -61,8 +74,15 @@ function renderDNA(d) {
     }));
     fill($("ban-pairs"), table(["Pair", "Side", "Games"], d.ban_pairs.map(p => [p.champions.join(" + "), h("span", { class: `side-tag ${p.side}` }, p.side), rateEl(p.rate)]), "No pair of bans repeats in these games."));
     fill($("flex"), d.flex.length
-        ? h("div", { class: "flex-list" }, ...d.flex.map(f => h("span", { class: "flex-chip" }, h("strong", {}, f.champion), " ", h("span", { class: "muted" }, roles(f.roles)))))
+        ? h("div", { class: "flex-list" }, ...d.flex.map(f => h("span", { class: "flex-chip" }, h("strong", {}, played(f.champion)), " ", h("span", { class: "muted" }, roles(f.roles)))))
         : h("p", { class: "muted small" }, "No champion was played in more than one role in these games."));
+}
+// ---------- early game ----------
+function renderMacro(m) {
+    fill($("early-game"), m.groups.length ? macroTable(m) : h("p", { class: "muted small" }, "No early-game data for these games."), notRecorded(m));
+    fill($("early-picks"), ...(m.picks.length
+        ? m.picks.map(p => h("span", { class: "flex-chip" }, played(p.champion), " ", h("span", { class: "muted" }, plural(p.games, "game"))))
+        : [h("p", { class: "muted small" }, "No picks in these games.")]));
 }
 // ---------- Q2: Shift Map ----------
 function renderShift(s) {
@@ -72,12 +92,12 @@ function renderShift(s) {
     fill($("shift-columns"), ...s.columns.map(c => {
         const items = st.showBans ? c.bans.map(b => ({ ...b, saved: false })) : c.picks;
         return h("div", { class: `shift-col${c.low_sample ? " low" : ""}${c.number >= 3 ? " late" : ""}` }, h("div", { class: "sc-head" }, h("span", { class: "sc-n" }, `Game ${c.number}`), h("span", { class: "sc-games" }, `${c.games} game${c.games === 1 ? "" : "s"}`), c.low_sample ? h("span", { class: "low-tag" }, "low sample") : null), items.length
-            ? h("ol", { class: "sc-list" }, ...items.map(x => h("li", { class: x.saved ? "saved" : "", title: `${x.champion}: ${x.rate.text}${x.saved ? " (saved for later)" : ""}` }, h("span", { class: "sc-bar", "aria-hidden": "true", style: `width:${Math.round(((x.rate.value ?? 0) / max) * 100)}%` }), h("span", { class: "sc-name" }, x.champion, x.saved ? h("span", { class: "saved-tag" }, "saved") : null), h("span", { class: "sc-rate" }, `${x.rate.count}/${x.rate.total}`))))
+            ? h("ol", { class: "sc-list" }, ...items.map(x => h("li", { class: x.saved ? "saved" : "", title: `${x.champion}: ${x.rate.text}${x.saved ? " (saved for later)" : ""}` }, h("span", { class: "sc-bar", "aria-hidden": "true", style: `width:${Math.round(((x.rate.value ?? 0) / max) * 100)}%` }), h("span", { class: "sc-name" }, st.showBans ? x.champion : played(x.champion), x.saved ? h("span", { class: "saved-tag" }, "saved") : null), h("span", { class: "sc-rate" }, `${x.rate.count}/${x.rate.total}`))))
             : h("p", { class: "muted small" }, "no games"));
     }));
     fill($("saved-rule"), `Rule: ${s.saved_rule.text}. Needs at least ${s.min_sample} late games.`);
-    fill($("saved"), table(["Champion", "Role", "Games 1–2", "Games 3–5"], s.saved_for_later.map(p => [p.champion, p.role ?? "not set", rateEl(p.early), rateEl(p.late)]), "No champion meets the rule with these filters."));
-    fill($("fallbacks"), table(["Role", "Main pick", "Played when open", "Gone", "Instead they pick"], s.fallbacks.map(f => [f.role, f.primary, rateEl(f.primary_rate), `${f.unavailable} games`,
+    fill($("saved"), table(["Champion", "Role", "Games 1–2", "Games 3–5"], s.saved_for_later.map(p => [played(p.champion), p.role ?? "not set", rateEl(p.early), rateEl(p.late)]), "No champion meets the rule with these filters."));
+    fill($("fallbacks"), table(["Role", "Main pick", "Played when open", "Gone", "Instead they pick"], s.fallbacks.map(f => [f.role, played(f.primary), rateEl(f.primary_rate), `${f.unavailable} games`,
         f.replacements.length ? h("span", {}, ...f.replacements.slice(0, 3).map((r, i) => h("span", { class: i ? "muted" : "" }, `${i ? ", " : ""}${r.champion} ${r.count}`))) : h("span", { class: "muted" }, "—")]), "No picks in these games."));
     $("style-drift").textContent = "How their style of play changes: not available yet.";
     $("style-drift").title = s.style_drift.reason;
@@ -146,13 +166,8 @@ function renderForecast(fc) {
 }
 // ---------- loading ----------
 async function loadScout() {
-    const q = new URLSearchParams({ team: st.team, min_sample: String(st.minSample) });
-    for (const p of st.patches)
-        q.append("patch", p);
-    if (st.since)
-        q.set("since", st.since);
-    if (st.until)
-        q.set("until", st.until);
+    const q = filterQuery();
+    q.set("team", st.team);
     syncUrl();
     try {
         const v = await api(`/api/scout?${q}`);
@@ -183,6 +198,7 @@ function renderAll(v) {
     const filtered = !!(v.filter.patches || v.filter.since || v.filter.until);
     fill($("basis"), h("strong", {}, `${d.games} games`), ` in ${d.series} series`, filtered ? " (filtered)" : "", h("details", { class: "sources" }, h("summary", {}, `${d.sources.length} sources`), h("ul", {}, ...d.sources.map(s => h("li", {}, s.replace(/^generated:/, "generated sample "))))));
     renderDNA(d);
+    renderMacro(v.macro);
     renderShift(v.shift);
     $("foot").textContent = `Everything about past games uses only the games that match the filters. Low sample = fewer than ${v.filter.min_sample} games.`;
 }

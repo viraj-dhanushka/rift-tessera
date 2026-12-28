@@ -23,6 +23,10 @@ const TERMS = {
   estimate: ["Estimate", "A calculated guess based on past games or simulations. It is not a promise."],
   simulation: ["Simulated series", "The computer plays out the bans and picks of the games still to come many times, using each player's champion pool, then counts what happened."],
   count: ["Numbers like 37/59", "It happened in 37 of 59 games. More games make a number more trustworthy. “Low sample” means there were too few games to rely on."],
+  jungle: ["Jungle start", "The jungler collects gold from monsters between the lanes. They start in the top or bottom half of the map and usually finish in the other, so the start hints at where they will help first."],
+  objective: ["Objectives", "Big monsters that make the whole team stronger. The dragon is in the bottom half of the map. The void grubs and later the Rift Herald are in the top half."],
+  firstblood: ["First blood", "The first kill of the game. It gives extra gold."],
+  gold: ["Gold lead", "Gold buys stronger items. +500 means the team had earned 500 more than its opponent by then, and a minus means less."],
   lock: ["Lock", "Marks a game as finished. In a Fearless series its picks then count as used in later games."],
   plan: ["Plan", "A what-if copy of the series. You can try ideas in it without changing the real one."],
 } as const;

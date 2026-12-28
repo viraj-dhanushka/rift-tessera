@@ -6,7 +6,7 @@
 The GRID data is licensed for the hackathon only and must never be committed. It is read from
 a clone kept beside this repository, and the store is written under data/grid/ (gitignored).
 
-Three things are worked out here because the files do not state them:
+Four things are worked out here because the files do not state them:
 
 - Roles. Rosters are not listed in role order. Each game's roles come from what the players did:
   the jungler killed the most jungle monsters, and the support the fewest minions of the other four.
@@ -16,6 +16,8 @@ Three things are worked out here because the files do not state them:
 - Rule set. No file says "Fearless". A best-of-3 or best-of-5 in which no champion was picked twice
   is recorded as hard Fearless ("observed"); one with a repeat is recorded as standard, so the
   Fearless views leave it out.
+- Jungle start. Jungle camps are not recorded. Where the jungler stands in the first 35 seconds after the
+  camps appear shows which half of the map they start in, or that they start in the opponent's jungle.
 - Skipped data. Series GRID marks invalid, and games without a winner or all ten picks, are left out
   and counted. A draft with a missed ban is kept.
 """
@@ -29,11 +31,13 @@ import os
 import statistics
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import astuple
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterable, Iterator
 
-from rifttessera.series.models import ROLES, DraftAction, Game, MatchRecord, Phase, Player, Side, Team
+from rifttessera.series.models import (ROLES, DraftAction, EarlyGame, EarlyGames, Game, MatchRecord, Phase, Player,
+                                       Side, Team)
 
 from .champions import load_champions
 
@@ -41,8 +45,21 @@ SOURCE = "GRID"
 REPO = Path(__file__).resolve().parents[2]
 DEFAULT_DATA_DIR = REPO.parent / "stl-hackathon-2026-grid-starter"
 STORE = REPO / "data" / "grid" / "rift.duckdb"
-STORE_VERSION = 1
+STORE_VERSION = 2
 EARLY = (90.0, 600.0)  # seconds of game time used to see which lane a player is in
+
+GOLD_MARKS = (600, 900)  # game-clock seconds at which team gold is compared
+GOLD_GAP = 15            # a reading further than this from the mark is not used
+MAP_SIZE = (14850, 14900)
+# Camps on blue side's half; red side's are the same spots turned around the middle of the map.
+# Blue side's blue-buff camps are in the top half of the map and its red-buff camps in the bottom half.
+BLUE_CAMPS = {"top": ((3821, 7901), (2110, 8451), (3783, 6495)), "bottom": ((7772, 4011), (6824, 5458), (8370, 2698))}
+CAMPS = {"blue": BLUE_CAMPS, "red": {half: tuple((MAP_SIZE[0] - x, MAP_SIZE[1] - y) for x, y in BLUE_CAMPS[other])
+                                    for half, other in (("top", "bottom"), ("bottom", "top"))}}
+AT_CAMP = 900            # standing this close to a camp counts as being at it
+CAMPS_BEFORE_CRAB = 117  # the first camps appear this many seconds before the first river scuttler
+START_WINDOW = (3, 35)   # seconds after the camps appear
+LATEST_CAMPS = 100       # a later first scuttler means the feed missed the real one
 
 
 def data_dir() -> Path:
@@ -69,11 +86,14 @@ def summarise_sessions(envelopes: Iterable[dict[str, Any]]) -> list[dict[str, An
         now = _seconds(env["occurredAt"])
         for e in env["events"]:
             if not sessions or e["type"] == "grid-started-feed":
-                sessions.append({"final": None, "started": {}, "pos": defaultdict(list)})
+                sessions.append({"final": None, "started": {}, "pos": defaultdict(list), "early": {}, "current": None})
             cur = sessions[-1]
             if e["type"] == "series-started-game":
-                cur["started"][e["target"]["id"]] = now
+                cur["current"] = e["target"]["id"]
+                cur["started"][cur["current"]] = now
+                cur["early"][cur["current"]] = {"blood": None, "taken": [], "gold": {}, "crab": None, "stood": defaultdict(list)}
             state = e.get("seriesState") or {}
+            note_early(cur, e, state)
             if e.get("includesFullState") and "games" in state:
                 cur["final"] = state
             for g in state.get("games") or ():
@@ -85,6 +105,83 @@ def summarise_sessions(envelopes: Iterable[dict[str, Any]]) -> list[dict[str, An
                         if p.get("position"):
                             cur["pos"][(g["id"], p["id"])].append((p["position"]["x"], p["position"]["y"]))
     return sessions
+
+
+def _objective(target: str) -> str | None:
+    if target.endswith("Drake"):  # every drake type; the Elder Drake only comes much later
+        return "dragon"
+    return "void grubs" if target.startswith("voidGrub") else "Rift Herald" if target == "riftHerald" else None
+
+
+def note_early(session: dict[str, Any], e: dict[str, Any], state: dict[str, Any]) -> None:
+    """Keep what one event says about the early game, by the game clock (which stops while a game is paused)."""
+    games = state.get("games") or ()
+    g = next((x for x in games if len(games) == 1 or x["id"] == session["current"]), None)
+    seen = session["early"].get(g["id"]) if g else None
+    at = (g.get("clock") or {}).get("currentSeconds") if g else None
+    if seen is None or at is None:
+        return
+    kind, target = e["type"], e.get("target") or {}
+    actor = e.get("actor") or {}
+    team = (actor.get("state") or {}).get("teamId") or (actor.get("id") if actor.get("type") == "team" else None)
+    if kind.endswith("-killed-player"):
+        victim = (target.get("state") or {}).get("teamId")
+        if seen["blood"] is None and team and victim and team != victim:  # not an execution
+            seen["blood"] = team
+    elif "-killed-" in kind and kind.endswith("NPC"):
+        what = _objective(target["id"])
+        if what and team:
+            seen["taken"].append((at, what, team))
+    elif kind.endswith("-respawned-BTierNPC") and seen["crab"] is None:
+        seen["crab"] = at
+    teams = g.get("teams") or ()
+    earned = {t["id"]: t["totalMoneyEarned"] for t in teams if t.get("totalMoneyEarned") is not None}
+    if len(earned) == 2:
+        for mark in GOLD_MARKS:
+            gap = abs(at - mark)
+            if gap <= GOLD_GAP and (mark not in seen["gold"] or gap < seen["gold"][mark][0]):
+                seen["gold"][mark] = (gap, earned)
+    if at <= LATEST_CAMPS + START_WINDOW[1]:
+        for t in teams:
+            for p in t.get("players") or ():
+                if p.get("position"):
+                    seen["stood"][p["id"]].append((at, p["position"]["x"], p["position"]["y"]))
+
+
+def jungle_start(stood: Iterable[tuple[float, float, float]], crab: float | None, side: str) -> str | None:
+    """"top", "bottom" or "enemy" if at least three quarters of the readings at a camp agree, else None."""
+    if crab is None or crab - CAMPS_BEFORE_CRAB > LATEST_CAMPS:
+        return None
+    camps_at, votes = crab - CAMPS_BEFORE_CRAB, Counter()
+    spots = [(owner, half, spot) for owner, halves in CAMPS.items() for half, places in halves.items() for spot in places]
+    for at, x, y in stood:
+        if START_WINDOW[0] <= at - camps_at <= START_WINDOW[1]:
+            owner, half, spot = min(spots, key=lambda s: math.dist((x, y), s[2]))
+            if math.dist((x, y), spot) < AT_CAMP:
+                votes[half if owner == side else "enemy"] += 1
+    if not votes:
+        return None
+    start, n = votes.most_common(1)[0]
+    return start if n >= 0.75 * votes.total() else None
+
+
+def early_facts(seen: dict[str, Any] | None, teams: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Team id -> early-game facts. The jungle start is kept per player, because roles are settled later."""
+    if seen is None:
+        return {}
+    out = {}
+    dragon = next((team for _, what, team in seen["taken"] if what == "dragon"), None)
+    for t in teams:
+        tid = t["id"]
+        other = next(o["id"] for o in teams if o["id"] != tid)
+        mine = next(((what, at) for at, what, team in seen["taken"] if team == tid), ("none", None))
+        gold = {m: earned[tid] - earned[other] for m, (_, earned) in seen["gold"].items() if tid in earned and other in earned}
+        out[tid] = {"first_blood": None if seen["blood"] is None else seen["blood"] == tid,
+                    "objective": mine[0], "objective_at": mine[1],
+                    "first_dragon": None if dragon is None else dragon == tid,
+                    "gold_10": gold.get(600), "gold_15": gold.get(900),
+                    "starts": {p["id"]: jungle_start(seen["stood"].get(p["id"], ()), seen["crab"], t["side"]) for p in t["players"]}}
+    return out
 
 
 def roles_from_play(players: list[dict[str, Any]]) -> dict[str, str] | None:
@@ -133,6 +230,7 @@ def extract(path: Path) -> dict[str, Any]:
         version = g.get("titleVersion") or {}
         games.append({"id": g["id"], "number": g["sequenceNumber"], "patch": version.get("name") or "",
                       "started": g.get("startedAt") or "", "teams": teams,
+                      "early": early_facts(s["early"].get(g["id"]), teams) if len(teams) == 2 else {},
                       "draft": [{"type": a["type"], "team": a["drafter"]["id"], "champion": a["draftable"]["name"]}
                                 for a in sorted(g["draftActions"], key=lambda a: a["sequenceNumber"])]})
     return {"id": final["id"], "format": final["format"], "started": final.get("startedAt") or "", "games": games}
@@ -232,6 +330,22 @@ def build_matches(raw: list[dict[str, Any]], index: dict[str, dict[str, str]], t
     return matches, {"skipped": dict(skipped), "unknown_champions": dict(unknown), "roles": role_stats}
 
 
+def build_early(raw: list[dict[str, Any]], matches: list[MatchRecord], team_names: dict[str, str]) -> EarlyGames:
+    """How the early game went for each team, for the games that made it into `matches`."""
+    roles, _ = assign_roles(raw)
+    kept = {(m.id, g.number) for m in matches for g in m.games}
+    out: EarlyGames = {}
+    for s in raw:
+        for g in s["games"]:
+            if (s["id"], g["number"]) not in kept:
+                continue
+            for tid, facts in g["early"].items():
+                jungler = next((p for p, role in roles[(g["id"], tid)].items() if role == "jungle"), None)
+                rest = {k: v for k, v in facts.items() if k != "starts"}
+                out[(s["id"], g["number"], team_names[tid])] = EarlyGame(**rest, jungle_start=facts["starts"].get(jungler))
+    return out
+
+
 # ---------- store ----------
 
 SCHEMA = """
@@ -241,16 +355,20 @@ CREATE TABLE lineups (series_id TEXT, team TEXT, role TEXT, player TEXT);
 CREATE TABLE games (series_id TEXT, number INTEGER, blue TEXT, red TEXT, winner TEXT);
 CREATE TABLE draft_actions (series_id TEXT, game INTEGER, step INTEGER, phase TEXT, side TEXT, team TEXT,
                             champion TEXT, role TEXT, player TEXT);
+CREATE TABLE early_games (series_id TEXT, game INTEGER, team TEXT, first_blood BOOLEAN, objective TEXT, objective_at INTEGER,
+                          first_dragon BOOLEAN, gold_10 INTEGER, gold_15 INTEGER, jungle_start TEXT);
 CREATE TABLE build_info (key TEXT PRIMARY KEY, value TEXT);
 """
 
 
-def write_store(path: Path, matches: list[MatchRecord], index: dict[str, dict[str, str]], info: dict[str, Any]) -> None:
+def write_store(path: Path, matches: list[MatchRecord], early: EarlyGames, index: dict[str, dict[str, str]],
+                info: dict[str, Any]) -> None:
     import duckdb
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".building.duckdb")
     tmp.unlink(missing_ok=True)
-    rows: dict[str, list[tuple]] = {"series": [], "lineups": [], "games": [], "draft_actions": [], "build_info": []}
+    rows: dict[str, list[tuple]] = {"series": [], "lineups": [], "games": [], "draft_actions": [], "early_games": [], "build_info": []}
+    rows["early_games"] = [(*key, *astuple(e)) for key, e in early.items()]
     for m in matches:
         ix = index.get(m.id, {})
         rows["series"].append((m.id, m.date, m.patch, m.format, m.ruleset_name, ix.get("event", ""), ix.get("stage", ""), *m.team_names))
@@ -271,8 +389,8 @@ def write_store(path: Path, matches: list[MatchRecord], index: dict[str, dict[st
     tmp.replace(path)
 
 
-def load_store(path: Path = STORE) -> tuple[tuple[MatchRecord, ...], dict[str, str], dict[str, Any]]:
-    """(matches, series id -> "event, stage", build info)."""
+def load_store(path: Path = STORE) -> tuple[tuple[MatchRecord, ...], dict[str, str], dict[str, Any], EarlyGames]:
+    """(matches, series id -> "event, stage", build info, early games)."""
     import duckdb
     with duckdb.connect(str(path), read_only=True) as con:
         info = {k: json.loads(v) for k, v in con.execute("SELECT key, value FROM build_info").fetchall()}
@@ -292,7 +410,8 @@ def load_store(path: Path = STORE) -> tuple[tuple[MatchRecord, ...], dict[str, s
             ta, tb = (Team(t, tuple(sorted(lineups[(sid, t)], key=lambda p: ROLES.index(p.role)))) for t in (a, b))
             matches.append(MatchRecord(sid, SOURCE, date, patch, fmt, ruleset, ta, tb, tuple(games[sid])))
             events[sid] = f"{event}, {stage}" if stage else event
-    return tuple(matches), events, info
+        early = {(sid, n, team): EarlyGame(*rest) for sid, n, team, *rest in con.execute("SELECT * FROM early_games").fetchall()}
+    return tuple(matches), events, info, early
 
 
 def _table(path: Path) -> list[dict[str, str]]:
@@ -312,10 +431,12 @@ def build(src: Path, out: Path = STORE, workers: int | None = None) -> dict[str,
     teams = _unique_names((r["team_id"], r["name"]) for r in _table(src / "meta" / "teams.csv"))
     players = _unique_names((r["player_id"], r["name"]) for r in _table(src / "meta" / "players.csv"))
     matches, notes = build_matches(raw, index, teams, players)
+    early = build_early(raw, matches, teams)
     info = {"files": len(paths), "invalid_series": len(results) - len(raw), "series": len(matches),
             "games": sum(len(m.games) for m in matches), "first_date": matches[0].date, "last_date": matches[-1].date,
-            "rulesets": dict(Counter(f"{m.format} {m.ruleset_name}" for m in matches)), **notes}
-    write_store(out, matches, index, info)
+            "rulesets": dict(Counter(f"{m.format} {m.ruleset_name}" for m in matches)),
+            "jungle_starts_clear": sum(e.jungle_start is not None for e in early.values()), "early_games": len(early), **notes}
+    write_store(out, matches, early, index, info)
     return info
 
 

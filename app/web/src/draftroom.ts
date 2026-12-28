@@ -2,6 +2,7 @@
 
 import { $, api, type Child, type DataSource, fill, formatName, h, linkPages, plural, post, RULE_MEANS, ruleName, showSource, sourceLine, toast } from "./common.js";
 import { type GuideStep, initHelp, refreshGuide, setGuide, startGuide, term } from "./help.js";
+import { champCard } from "./macro.js";
 
 // ---------- types (mirror rifttessera/series/view.py) ----------
 
@@ -472,7 +473,7 @@ function renderTeam(el: HTMLElement, v: View, side: Side): void {
     const a = picks[i];
     return h("div", { class: `pick${a ? " filled" : ""}${i === nowPick ? " slot-now" : ""}` },
       h("span", { class: "role" }, a?.role ?? (i === nowPick ? "now" : `pick ${i + 1}`)),
-      h("span", {}, h("div", { class: "champ" }, a ? a.champion : "—"), a?.player ? h("div", { class: "player" }, a.player) : null));
+      h("span", {}, h("div", { class: "champ" }, a ? champCard(team, a.champion) : "—"), a?.player ? h("div", { class: "player" }, a.player) : null));
   });
   fill(el,
     h("div", { class: "tp-head" },
