@@ -187,6 +187,17 @@ def test_history_uses_only_earlier_days():
     assert a == b
 
 
+def test_picks_without_a_known_player_are_not_pooled():
+    """Picks whose player is not known belong to nobody. They must not add up to one nameless player's pool."""
+    ms = sorted(generate(7).matches, key=lambda m: m.date)[-20:]
+    unknown = [replace(m, games=tuple(replace(g, actions=tuple(replace(a, player=None) for a in g.actions))
+                                      for g in m.games)) for m in ms]
+    past = _History(HistoryRule(min_team_games=1, min_player_games=1))
+    past.add_day(unknown[:-1])
+    ctx = past.context(unknown[-1])
+    assert not ctx.players_with_pool and not ctx.tiers
+
+
 def test_app_runs_on_grid_store(source, monkeypatch):
     """The whole app on a built store: labels say GRID, and the demo opens Game 3 with its real draft order."""
     src = source(s1=series_events("s1", n_games=3, fmt="best-of-5", first="red"))

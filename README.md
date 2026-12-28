@@ -1,5 +1,7 @@
 # Rift Tessera
 
+[![Qodana](https://github.com/viraj-dhanushka/rift-tessera/actions/workflows/qodana.yml/badge.svg?branch=main)](https://github.com/viraj-dhanushka/rift-tessera/actions/workflows/qodana.yml)
+
 Fearless Draft prep and opponent scouting for League of Legends coaches: see what an opponent usually drafts in each game of a series and who will run short of champions, and plan your own picks so you still have answers in Game 5.
 
 Entry for the Cloud9 x JetBrains "Sky's The Limit" Hackathon 2026, Category 2 (LoL: Macro Scouting & Draft Management System).
@@ -71,6 +73,8 @@ The front end is TypeScript in `app/web/src`, compiled to `app/static/*.js`. The
 ## JetBrains tools
 
 `.junie/guidelines.md` holds the project rules for Junie and other coding agents. The JetBrains tools used, and what each one did, will be listed here before submission.
+
+In use now: **Qodana** checks the Python code on every push to `main` and every pull request, and one problem fails the check. The rules are in [qodana.yaml](qodana.yaml), and the results are under [Actions](https://github.com/viraj-dhanushka/rift-tessera/actions/workflows/qodana.yml). It does not cover the tests or the TypeScript front end.
 
 ## Host the public demo
 

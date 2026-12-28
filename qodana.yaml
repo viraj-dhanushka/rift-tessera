@@ -1,0 +1,23 @@
+# JetBrains Qodana: the code quality gate for the Python code.
+# .github/workflows/qodana.yml runs it on every push to main and every pull request.
+version: "1.0"
+
+# The free Community linter: Python only, no licence or token needed.
+linter: qodana-python-community
+
+profile:
+  name: qodana.recommended # skips tests/ and everything in .gitignore
+  inspections:
+    # The recommended profile leaves these three out, so an undefined name or a wrong argument would pass.
+    - inspection: PyUnresolvedReferencesInspection
+      enabled: true
+    - inspection: PyArgumentListInspection
+      enabled: true
+    - inspection: PyDataclassInspection
+      enabled: true
+
+# Qodana looks for the libraries in the project's .venv. An existing .venv is never replaced.
+bootstrap: "[ -d .venv ] || python -m venv .venv; .venv/bin/pip install --quiet -e ."
+
+# The gate: one problem is enough to fail the check.
+failThreshold: 0

@@ -149,10 +149,10 @@ def _draft(rnd, rs: RuleSet, champs: ChampionList, number: int, blue: Team, red:
             actions.append(DraftAction(Phase.BAN, side, champ))
         else:
             role = _choose_role(rnd, truth[team.name].role_order, filled[team.name])
-            player = team.player_for(role)
-            champ = _choose_pick(rnd, champs, team, player.name, role, number, locks, used, pools, truth, meta)
+            player = team.player_name(role)
+            champ = _choose_pick(rnd, champs, team, player, role, number, locks, used, pools, truth, meta)
             filled[team.name].add(role)
-            actions.append(DraftAction(Phase.PICK, side, champ, role, player.name))
+            actions.append(DraftAction(Phase.PICK, side, champ, role, player))
         used.add(champ)
     return actions
 

@@ -16,7 +16,7 @@ import threading
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
@@ -137,7 +137,8 @@ def public_states(limit: int = 200) -> VisitorStates:
     return VisitorStates(base, lambda: AppState(base.data, shared=base), limit)
 
 
-state: Any = public_states() if PUBLIC else AppState(load_dataset())
+# In public mode this is a stand-in that passes everything on to the current visitor's own AppState.
+state: AppState = cast(Any, public_states()) if PUBLIC else AppState(load_dataset())
 app = FastAPI(title="Rift Tessera", version="0.1.0")
 
 
@@ -150,7 +151,7 @@ async def revalidate(request, call_next):
 
 
 @app.exception_handler(RequestValidationError)
-async def invalid(request: Request, exc: RequestValidationError) -> JSONResponse:
+async def invalid(_request: Request, exc: RequestValidationError) -> JSONResponse:
     """What is wrong with a request, without sending the input back: echoing a large body took seconds for everybody."""
     return JSONResponse({"detail": [{"loc": list(e["loc"]), "msg": e["msg"], "type": e["type"]} for e in exc.errors()[:20]]}, 422)
 
@@ -542,7 +543,7 @@ def scout(team: str, patch: list[str] | None = Query(default=None), since: str |
 
 @app.get("/api/forecast", dependencies=SLOW)
 def forecast(us: str | None = None, them: str | None = None, series: str | None = None,
-             format: str = "bo5", ruleset: str = "hard_fearless",
+             fmt: str = Query(default="bo5", alias="format"), ruleset: str = "hard_fearless",
              seed: int = Query(default=1, ge=0, le=2**31 - 1), runs: int = Query(default=2000, ge=100, le=5000),
              threshold: int = Query(default=2, ge=1, le=5)) -> dict[str, Any]:
     """Pool exhaustion forecast for both teams. With `series`, starts from that series' locked games."""
@@ -564,7 +565,6 @@ def forecast(us: str | None = None, them: str | None = None, series: str | None 
                 raise HTTPException(status_code=422, detail="choose two different teams, or a series")
             teams = (_known_team(us), _known_team(them))
             rs = _run(builtin_ruleset, ruleset)
-            fmt = format
             context = {"series": None, "played": 0}
         if fmt not in ("bo1", "bo3", "bo5"):
             raise HTTPException(status_code=422, detail=f"unknown format {fmt!r}")
@@ -831,9 +831,9 @@ class PoolImport(BaseModel):
     team: str
     rows: list[Annotated[list[Cell], Field(max_length=tables.MAX_COLS)]] = Field(max_length=tables.MAX_ROWS)
     header: int = Field(default=0, ge=0, le=tables.MAX_ROWS)
-    mapping: dict[Literal[importer.FIELDS], Annotated[int, Field(ge=0, lt=tables.MAX_COLS)]]
+    mapping: dict[importer.FieldName, Annotated[int, Field(ge=0, lt=tables.MAX_COLS)]]
     fixes: dict[Literal["champion", "player", "tier"], Annotated[dict[str, str], Field(max_length=tables.MAX_ROWS)]] = {}
-    mode: Literal[importer.MODES] = "merge"
+    mode: importer.Mode = "merge"
     apply: bool = False
 
 
@@ -940,11 +940,13 @@ def win_model_card() -> dict[str, Any]:
 
 
 if PUBLIC:
+    visitors: VisitorStates = cast(Any, state)
+
     @app.post("/api/restart")
     def restart() -> dict[str, str]:
         """Give this visitor a fresh copy of the demo."""
-        state.restart()
+        visitors.restart()
         return {"series": DEMO_ID}
 
     deny(DEMO_ID, seed=1, runs=400)  # work out the slowest result once, so every visitor's first page is quick
-    app.add_middleware(VisitorMiddleware, states=state)
+    app.add_middleware(VisitorMiddleware, states=visitors)

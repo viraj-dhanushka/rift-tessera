@@ -55,7 +55,7 @@ class TeamGame:
 def team_games(matches: Iterable[MatchRecord], team: str, flt: Filter | None = None) -> list[TeamGame]:
     flt = flt or Filter()
     out = []
-    for m in sorted(matches, key=lambda m: (m.date, m.id)):
+    for m in sorted(matches, key=lambda match: (match.date, match.id)):
         if team not in m.team_names or not flt.keep(m):
             continue
         opp = m.team_b.name if m.team_a.name == team else m.team_a.name

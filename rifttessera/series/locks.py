@@ -38,12 +38,12 @@ def compute_locks(games: Sequence[Game], ruleset: RuleSet, teams: Iterable[str],
     locked: dict[str, set[str]] = {t: set() for t in teams}
     sources: dict[tuple[str, str], LockSource] = {}
 
-    def add(team: str, champion: str, src: LockSource) -> None:
+    def add(team: str, champion: str, source: LockSource) -> None:
         if champion not in locked[team]:
             locked[team].add(champion)
-            sources[(team, champion)] = src
+            sources[(team, champion)] = source
 
-    for g in sorted(games, key=lambda g: g.number):
+    for g in sorted(games, key=lambda game: game.number):
         if g.number >= before_game or not g.locked:
             continue
         for a in g.actions:

@@ -11,14 +11,16 @@ import difflib
 import io
 import re
 from dataclasses import dataclass, replace
-from typing import Iterable, Mapping, Sequence
+from typing import Iterable, Literal, Mapping, Sequence, get_args
 
 from rifttessera.data.champions import ChampionList
 from rifttessera.series.models import ROLES, PoolEntry, Team, Tier
 
-FIELDS = ("player", "role", "champion", "tier", "note", "games", "win_rate")
+FieldName = Literal["player", "role", "champion", "tier", "note", "games", "win_rate"]
+FIELDS: tuple[FieldName, ...] = get_args(FieldName)
 SKIP = "__skip__"  # a fix that leaves the value's rows out
-MODES = ("merge", "replace")
+Mode = Literal["merge", "replace"]
+MODES: tuple[Mode, ...] = get_args(Mode)
 
 HEADERS = {
     "player": ("player", "players", "name", "playername", "summoner", "summonername", "ign"),
@@ -152,7 +154,7 @@ def preview_import(rows: Sequence[Sequence[str]], header: int, mapping: Mapping[
                    champions: ChampionList, fixes: Mapping[str, Mapping[str, str]] | None = None) -> Preview:
     """What an import would do. `header` is the header's row number (0: none); rows up to it are not data.
     `fixes` is field -> typed value -> what it means (or SKIP)."""
-    fixes = fixes or {}
+    given = fixes or {}
     if "champion" not in mapping:
         raise ValueError("Choose the column that holds the champion.")
     if "player" not in mapping and "role" not in mapping:
@@ -164,23 +166,23 @@ def preview_import(rows: Sequence[Sequence[str]], header: int, mapping: Mapping[
     seen: dict[tuple[str, str], int] = {}
     above = ("", None)  # the last player or role that was filled in, and who it turned out to be
 
-    def ask(field: str, value: str, row: int, options: Iterable[str], text: str) -> str | None:
+    def ask(field: str, value: str, number: int, options: Iterable[str], text: str) -> str | None:
         """Record the unknown value; return the user's answer if there is a valid one."""
         valid = {"champion": lambda v: v in champions, "player": lambda v: v in roster,
                  "tier": lambda v: tier_of(v) is not None}[field]
-        fix = fixes.get(field, {}).get(value)
-        fix = fix if fix == SKIP or (fix is not None and valid(fix)) else None
-        it = issues.setdefault((field, value), {"rows": [], "options": [], "text": text, "fix": fix})
-        it["rows"].append(row)
+        answer = given.get(field, {}).get(value)
+        answer = answer if answer == SKIP or (answer is not None and valid(answer)) else None
+        it = issues.setdefault((field, value), {"rows": [], "options": [], "text": text, "fix": answer})
+        it["rows"].append(number)
         it["options"] = list(dict.fromkeys([*it["options"], *options]))
-        return fix
+        return answer
 
     for n, row in enumerate(rows, 1):
         if n <= header or not any(c.strip() for c in row):
             continue
         raw = {f: _cell(row, mapping, f) for f in FIELDS}
         role = role_of(raw["role"])
-        at_role = team.player_for(role).name if role and team.player_for(role) else None
+        at_role = team.player_name(role)
         if not raw["champion"] and not raw["tier"] and not raw["note"] and not raw["games"] and not raw["win_rate"]:
             out.append(Row(n, raw["player"], "", None, "skipped", ("no champion in this row",)))
             if raw["player"] or raw["role"]:  # often a heading for the rows below
