@@ -116,3 +116,11 @@ One entry per delegated task: what was asked, what the agent got wrong, how it w
 - While this was being set up, the public demo landed on `main` without the check. The first scan of it found 15 more problems. Eleven came from one line that hid the type of the app's main object, so Qodana could not check the code that uses it. It can again.
 
 **Result:** 74 findings cleared, 59 at first and 15 in the new code. None would crash the app in normal use. Most were values that Qodana thought might be empty (None), variable names used twice, and unused imports and parameters. All tests pass, and the app's results did not change.
+
+## 28 Dec 2026: tests on GitHub (Claude Code)
+
+**Asked:** run the tests on every push.
+
+**Why:** Qodana reads the code but does not run it, so the tests ran only on our own computer.
+
+**Result:** GitHub now runs all of them on Python 3.11 and 3.13, using only generated sample data.

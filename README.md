@@ -1,5 +1,6 @@
 # Rift Tessera
 
+[![Tests](https://github.com/viraj-dhanushka/rift-tessera/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/viraj-dhanushka/rift-tessera/actions/workflows/tests.yml)
 [![Qodana](https://github.com/viraj-dhanushka/rift-tessera/actions/workflows/qodana.yml/badge.svg?branch=main)](https://github.com/viraj-dhanushka/rift-tessera/actions/workflows/qodana.yml)
 
 Fearless Draft prep and opponent scouting for League of Legends coaches: see what an opponent usually drafts in each game of a series and who will run short of champions, and plan your own picks so you still have answers in Game 5.
@@ -63,7 +64,7 @@ Draft Room keys: `/` search, `Enter` place, arrow keys move, `Alt`+`1`–`5` cho
 Other commands:
 
 ```
-.venv/bin/pytest                                              # tests
+.venv/bin/pytest                                              # tests; GitHub also runs them on every push to main
 .venv/bin/python -m rifttessera.brief "Ember Tide" --us "Granite Owls"   # text scouting brief
 cd app/web && npm install && npm run build                    # rebuild the front end after editing app/web/src
 ```

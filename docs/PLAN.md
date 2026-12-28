@@ -108,6 +108,7 @@ Built and tested (204 tests, `pytest`):
 - F5 forecast for both teams with risk lists (2,000-run Bo5 in about 1.2 s).
 - `python -m rifttessera.brief "<team>"` prints a text brief from sample data.
 - Qodana quality gate (`qodana.yaml`, `.github/workflows/qodana.yml`): checks the Python code on every push to `main` and every pull request, and one problem fails it. The tests and the TypeScript are not covered.
+- Tests on GitHub (`.github/workflows/tests.yml`): all of them on Python 3.11 and 3.13, on every push to `main` and every pull request.
 
 Not built yet:
 - Features: F8, F9, F13, and style drift in F2 (needs a composition tag file).
