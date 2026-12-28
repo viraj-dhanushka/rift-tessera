@@ -116,7 +116,7 @@ def macro_view(matches: Iterable[MatchRecord], early: EarlyGames, team: str, cha
         roles.update(a.role for a in with_it if a.role)
 
     def facts(games: list[TeamGame]) -> list[EarlyGame]:
-        return [e for tg in games if (e := early.get((tg.match.id, tg.game.number, team)))]
+        return [e for g in games if (e := early.get((g.match.id, g.game.number, team)))]
 
     here, rest = facts(chosen), facts(others)
     rows: dict[str, dict[str, Any]] = {}
