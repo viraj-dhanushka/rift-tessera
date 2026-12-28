@@ -108,7 +108,7 @@ def summarise_sessions(envelopes: Iterable[dict[str, Any]]) -> list[dict[str, An
 
 
 def _objective(target: str) -> str | None:
-    if target.endswith("Drake"):  # every drake type; the Elder Drake only comes much later
+    if target.endswith("Drake"):  # every elemental drake; the elder dragon has its own name and comes much later
         return "dragon"
     return "void grubs" if target.startswith("voidGrub") else "Rift Herald" if target == "riftHerald" else None
 
@@ -116,10 +116,13 @@ def _objective(target: str) -> str | None:
 def note_early(session: dict[str, Any], e: dict[str, Any], state: dict[str, Any]) -> None:
     """Keep what one event says about the early game, by the game clock (which stops while a game is paused)."""
     games = state.get("games") or ()
-    g = next((x for x in games if len(games) == 1 or x["id"] == session["current"]), None)
-    seen = session["early"].get(g["id"]) if g else None
-    at = (g.get("clock") or {}).get("currentSeconds") if g else None
-    if seen is None or at is None:
+    current = [x for x in games if len(games) == 1 or x["id"] == session["current"]]
+    if not current or current[0]["id"] not in session["early"]:
+        return
+    g: dict[str, Any] = current[0]
+    seen: dict[str, Any] = session["early"][g["id"]]
+    at = (g.get("clock") or {}).get("currentSeconds")
+    if at is None:
         return
     kind, target = e["type"], e.get("target") or {}
     actor = e.get("actor") or {}
@@ -367,8 +370,8 @@ def write_store(path: Path, matches: list[MatchRecord], early: EarlyGames, index
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".building.duckdb")
     tmp.unlink(missing_ok=True)
-    rows: dict[str, list[tuple]] = {"series": [], "lineups": [], "games": [], "draft_actions": [], "early_games": [], "build_info": []}
-    rows["early_games"] = [(*key, *astuple(e)) for key, e in early.items()]
+    rows: dict[str, list[tuple]] = {"series": [], "lineups": [], "games": [], "draft_actions": [],
+                                    "early_games": [(*key, *astuple(e)) for key, e in early.items()], "build_info": []}
     for m in matches:
         ix = index.get(m.id, {})
         rows["series"].append((m.id, m.date, m.patch, m.format, m.ruleset_name, ix.get("event", ""), ix.get("stage", ""), *m.team_names))

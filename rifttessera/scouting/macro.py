@@ -107,9 +107,13 @@ def macro_view(matches: Iterable[MatchRecord], early: EarlyGames, team: str, cha
                flt: Filter | None = None, min_sample: int = DEFAULT_MIN_SAMPLE) -> dict[str, Any]:
     """One card. Without a champion: the team's early game in all the games that match the filter."""
     played = team_games(matches, team, flt)
-    picks = {id(tg): next((a for a in tg.game.picks(team) if a.champion == champion), None) for tg in played}
-    chosen = [tg for tg in played if champion is None or picks[id(tg)]]
-    others = [tg for tg in played if champion is not None and not picks[id(tg)]]
+    chosen: list[TeamGame] = []
+    others: list[TeamGame] = []
+    roles: Counter[str] = Counter()
+    for tg in played:
+        with_it = [a for a in tg.game.picks(team) if a.champion == champion]
+        (chosen if champion is None or with_it else others).append(tg)
+        roles.update(a.role for a in with_it if a.role)
 
     def facts(games: list[TeamGame]) -> list[EarlyGame]:
         return [e for tg in games if (e := early.get((tg.match.id, tg.game.number, team)))]
@@ -157,7 +161,6 @@ def macro_view(matches: Iterable[MatchRecord], early: EarlyGames, team: str, cha
         summary.append("Worth watching in their recordings, but it could still be chance.")
     else:
         summary = [f"No clear difference from their games without {champion}."]
-    roles = Counter(a.role for a in picks.values() if a and a.role)
     return {
         "team": team, "champion": champion, "min_sample": min_sample, "games": len(chosen), "other_games": len(others),
         "wins": _rate_view(Rate(sum(tg.game.winner == team for tg in chosen), len(chosen)), min_sample),

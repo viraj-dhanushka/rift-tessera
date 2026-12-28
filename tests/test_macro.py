@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from hypothesis import given, settings, strategies as hs
 
 import app.main as web
+from test_grid import series_events  # invented events; pytest puts this folder on the path
 from rifttessera.data import grid
 from rifttessera.data.sample import generate
 from rifttessera.scouting.common import Filter, Rate
@@ -209,7 +210,6 @@ def test_nothing_recorded_reads_as_unknown():
 
 
 def test_early_games_go_through_the_store(tmp_path):
-    from tests.test_grid import series_events
     events = series_events("s1")
     gid = "s1-g1"
     live = {"id": gid, "clock": {"currentSeconds": 600}, "teams": [{"id": "A", "totalMoneyEarned": 9000}, {"id": "B", "totalMoneyEarned": 8000}]}
