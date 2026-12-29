@@ -185,8 +185,8 @@ Each feature lists purpose, behaviour, acceptance criteria (EARS style), data an
 **Purpose.** "How to win" counter-strategies that only exist under Fearless: a pick removes a champion from the opponent for the rest of the series, while a ban lasts one game.
 
 **Behaviour.**
-- For the current draft state, rank candidate picks by **deny value**: how much of the opponent's expected later-game strength they remove, using F5's forecast and F1's priorities.
-- Rank candidate bans by single-game impact (from F4, on sample data only) and by how they push the opponent toward weaker fallbacks (from F2).
+- For the current draft state, rank candidate picks by **deny value**: how likely the opponent is to pick the champion when it is open, times how much losing it leaves them short of comfort picks later (F5's forecast).
+- Rank candidate bans by the estimated chance the opponent picks the champion when it is open, and show the fallback they used when it was gone (from F2).
 - Each recommendation is one sentence with its evidence, for example "Pick Azir now: it is their mid's top comfort pick (9/12 games); the forecast drops their Game 4 mid comfort pool from 3 to 1."
 - The coach can pin, dismiss or note each recommendation. Pinned items go to the prep sheet (F11).
 

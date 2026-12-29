@@ -208,8 +208,12 @@ def test_the_sheet_lists_only_picks_our_players_can_make(client, state):
     deny = client.get("/api/series/demo/deny").json()
     moves = _get(client, plan=_plan(client))["moves"]
     picks = [m["champion"] for m in moves["items"] if m["kind"] == "pick"]
-    assert picks == [r["champion"] for r in deny["picks"] if r["usable"]][:3] and not moves["clashes"]
-    assert any(not r["usable"] for r in deny["picks"])  # the Draft Room still shows the others
+    assert picks == [r["champion"] for r in deny["picks"] if r["usable"]][:3]
+    # A suggested pick may differ from the plan. The sheet then says so, and only about picks it lists.
+    assert all(any(f"Picking {c} changes the plan" in x for c in picks) for x in moves["clashes"])
+    from rifttessera.prepsheet.sheet import _moves
+    first = {**deny["picks"][0], "champion": "Zyra", "usable": False}
+    assert "Zyra" not in {m["champion"] for m in _moves({**deny, "picks": [first, *deny["picks"]]}, (), None)["items"]}
 
 
 def test_moves_that_change_the_plan_say_so():

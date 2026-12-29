@@ -39,6 +39,7 @@ from rifttessera.recommend.budget import Budget, BudgetError, Objective, budget_
 from rifttessera.recommend.deny import deny_recommendations
 from rifttessera.scouting.common import DEFAULT_MIN_SAMPLE, Filter
 from rifttessera.scouting.macro import macro_view
+from rifttessera.scouting.openpicks import open_picks
 from rifttessera.scouting.shift import shift_map
 from rifttessera.scouting.tendencies import draft_dna
 from rifttessera.scouting.view import dna_view, filter_options, forecast_view, make_filter, shift_view
@@ -628,7 +629,8 @@ def _deny(series_id: str, us: str | None, seed: int = 1, runs: int = 400, flt: F
                       if ours_now and w.get("available") else {})
             r = _run(deny_recommendations, s, state.service.ruleset(series_id), perspective, state.pools,
                      state.service.champions, dna, sm, seed=seed, runs=runs, keep=keep,
-                     win_points_pick=points)
+                     win_points_pick=points,
+                     open_rates=open_picks(state.data.matches, them, flt) if known else None)
             if len(state.denies) > 64:
                 state.denies.clear()
             state.denies[key] = {

@@ -334,26 +334,40 @@
     "low_sample": false
    },
    {
-    "kind": "ban",
-    "champion": "Miss Fortune",
-    "headline": "Ban Miss Fortune: Ember Tide picked it in 11/28 games in Game 3",
+    "kind": "pick",
+    "champion": "Diana",
+    "headline": "Pick Diana yourself: it is ET Jungle's playable pick (15/112 games), and GO Mid can play it (playable). ET Jungle is then more likely to run short in Game 5: 85% of simulations, up from 80%",
+    "low_sample": false
+   },
+   {
+    "kind": "pick",
+    "champion": "Aurora",
+    "headline": "Pick Aurora yourself: it is ET Top's playable pick (13/112 games), and GO Mid can play it (comfort). Ember Tide picks it in about 15% of games when it is open, but losing it barely changes how often they run short later",
     "low_sample": false
    },
    {
     "kind": "ban",
-    "champion": "Veigar",
-    "headline": "Ban Veigar: Ember Tide picked it in 8/28 games in Game 3",
+    "champion": "Rek'Sai",
+    "headline": "Ban Rek'Sai: when it is open, Ember Tide picked it in 4/6 games recently",
     "low_sample": false
    },
    {
     "kind": "ban",
-    "champion": "Blitzcrank",
-    "headline": "Ban Blitzcrank: Ember Tide picked it in 7/28 games in Game 3",
+    "champion": "Syndra",
+    "headline": "Ban Syndra: when it is open, Ember Tide picked it in 3/7 games recently",
+    "low_sample": false
+   },
+   {
+    "kind": "ban",
+    "champion": "Tahm Kench",
+    "headline": "Ban Tahm Kench: when it is open, Ember Tide picked it in 3/10 games recently",
     "low_sample": false
    }
   ],
   "dropped": [],
-  "clashes": []
+  "clashes": [
+   "Picking Aurora changes the plan, which has GO Mid on Diana in Game 3."
+  ]
  },
  "plan": {
   "has_plan": true,

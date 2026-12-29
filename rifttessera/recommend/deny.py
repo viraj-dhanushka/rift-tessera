@@ -3,15 +3,15 @@
 Under hard Fearless a pick removes a champion from the opponent for the rest of the series,
 while a ban lasts one game. This ranks:
 
-- **Deny picks**: champions we can pick now that the opponent relies on later. Every comfort pick
-  they have left is tried. Each one is scored by how much it raises the chance that an opponent
-  player is short of comfort picks (below the forecast threshold) in the remaining games, measured
-  with the F5 forecast run with and without that champion locked (same seed for both). Removing one
-  of four comfort picks matters less than removing one of two, and this score reflects that.
+- **Deny picks**: champions we can pick now that the opponent is likely to use and would miss.
+  The score multiplies two things: the estimated chance that they pick it when it is open
+  (scouting/openpicks.py, as for bans), and how much losing it raises the chance that one of their
+  players is short of comfort picks (below the forecast threshold) in the remaining games. The second
+  is measured with the F5 forecast run with and without that champion locked (same seed for both).
   Champions one of our own players can play come first: nobody can act on the others.
-- **Bans**: champions the opponent picks in this game number (F2 Shift Map) or, when it has too few
-  games, overall (F1), with more weight on the ones their player knows best. Each shows the champion
-  they fell back to when it was gone.
+- **Bans**: champions the opponent is most likely to pick if they are left open, from its recent
+  games and, where those are few, what all teams did lately (scouting/openpicks.py). Each shows the
+  champion they fell back to when it was gone.
 
 Every recommendation carries the numbers it rests on, with sample sizes and the forecast seed,
 and says "low sample" when its scouting evidence is thin. Nothing unavailable is recommended.
@@ -26,15 +26,17 @@ from rifttessera.data.champions import ChampionList
 from rifttessera.forecast.simulate import PlayerForecast, run_forecast
 from rifttessera.model.live import auto_role
 from rifttessera.scouting.common import Rate
+from rifttessera.scouting.openpicks import OpenPicks
 from rifttessera.scouting.shift import ShiftMap
 from rifttessera.scouting.tendencies import DraftDNA
 from rifttessera.series.locks import compute_locks
-from rifttessera.series.models import FORMAT_GAMES, ROLES, Game, PoolEntry, Series, Tier
+from rifttessera.series.models import FORMAT_GAMES, ROLES, Game, Phase, PoolEntry, Series, Tier
 from rifttessera.series.rules import RuleSet
 
 TIER_WEIGHT = {Tier.COMFORT: 1.0, Tier.PLAYABLE: 0.4, Tier.EMERGENCY: 0.1}
-AT_LEAST = 8    # champions tried even when the opponent has fewer comfort picks left
-FULL_RUNS = 12  # with more champions than this, a quick pass chooses which get the full number of runs
+AT_LEAST = 12   # champions tried besides the opponent's comfort picks: the likeliest, ones we can play first
+FULL_RUNS = 8   # with more champions than this, a quick pass chooses which get the full number of runs
+BASE_HARM = 0.1  # what taking a likely pick is worth even when the forecast shows nobody running short
 
 
 @dataclass(frozen=True)
@@ -57,9 +59,9 @@ class Effect:
     comfort_drop: float  # comfort picks they lose on average, summed the same way
     worst: tuple[str, int, float, float] | None  # (player, game, share before, share after) where it hurts most
 
-    @property
-    def score(self) -> float:
-        return round(self.short_gain + 0.01 * self.comfort_drop, 4)
+    def score(self, demand: float) -> float:
+        """`demand`: how likely the opponent is to pick the champion if we leave it."""
+        return round(demand * (max(self.short_gain, 0.0) + BASE_HARM), 4)
 
     @property
     def clear(self) -> bool:
@@ -101,6 +103,7 @@ def deny_recommendations(series: Series, ruleset: RuleSet, us: str, pools: Mappi
                          champions: ChampionList, dna: DraftDNA | None = None, shift: ShiftMap | None = None,
                          seed: int = 1, runs: int = 400, top: int = 5, threshold: int = 2,
                          win_points_pick: Mapping[str, float] | None = None,
+                         open_rates: OpenPicks | None = None,
                          keep: frozenset[tuple[str, str]] = frozenset()) -> DenyResult:
     """`win_points_pick`: F4 change in our win estimate if we pick that champion now (only when it is our turn to pick).
 
@@ -125,6 +128,8 @@ def deny_recommendations(series: Series, ruleset: RuleSet, us: str, pools: Mappi
     min_sample = dna.min_sample if dna else 5
     if not their_pool:
         notes.append(f"No pool for {them}, so there is nothing to deny. Add one on the Pools page.")
+    if open_rates and not open_rates.all_games:
+        open_rates = None  # no matches at all to estimate from
     if dna is None:
         notes.append(f"No scouting data for {them}: recommendations rest on their pool only.")
 
@@ -143,22 +148,21 @@ def deny_recommendations(series: Series, ruleset: RuleSet, us: str, pools: Mappi
                        if c in champions and c not in used and c not in locks.locked_for(us)
                        and c not in locks.locked_for(them)]
 
-        def prelim(c: str) -> float:
-            best = _owners(their_pool, c)[0]
-            r = pick_rate.get(c)
-            return TIER_WEIGHT[best.tier] * (0.5 + (r.value or 0.0 if r else 0.0))
+        def demand(c: str) -> float:
+            """Estimated chance they pick it when open. Without scouting data, their player's tier stands in."""
+            return open_rates.estimate(c) if open_rates else TIER_WEIGHT[_owners(their_pool, c)[0].tier]
 
-        ranked = sorted(open_for_us, key=lambda c: (-prelim(c), c))
+        picked = {t: {a.player for a in game.picks(t) if a.player} if game else set() for t in series.team_names}
+        takers = {c: next((e for e in _owners(our_pool, c) if e.tier is not Tier.EMERGENCY and e.player not in picked[us]), None)
+                  for c in open_for_us}
+        ranked = sorted(open_for_us, key=lambda c: (bool(our_pool) and takers[c] is None, -demand(c), c))
         cands = [c for i, c in enumerate(ranked) if i < AT_LEAST or ("pick", c) in keep
                  or _owners(their_pool, c)[0].tier is Tier.COMFORT]
         teams = (series.team(us), series.team(them))
         # Simulate from the open game itself: its picks so far are locked, and the players who
         # made them do not pick again in it. Compare the starts of the later games.
         made = {a.champion for a in game.picks()} if game is not None else set()
-        picked = {t: {a.player for a in game.picks(t) if a.player} if game else set() for t in series.team_names}
         our_open = [r for r in ROLES if not game or r not in {a.role for a in game.picks(us)}]
-        takers = {c: next((e for e in _owners(our_pool, c) if e.tier is not Tier.EMERGENCY and e.player not in picked[us]), None)
-                  for c in cands}
         if not our_pool:
             notes.append(f"No pool for {us}, so it is not known which of these picks your players can play. Add one on the Pools page.")
         have = {e.player for e in our_pool}
@@ -193,8 +197,8 @@ def deny_recommendations(series: Series, ruleset: RuleSet, us: str, pools: Mappi
             return out
 
         def order(c: str, e: Effect) -> tuple[bool, float, str]:
-            """Picks our players can make and that clearly hurt come first, then the biggest effect."""
-            return not (takers[c] and e.clear), -e.score, c
+            """Picks our players can make come first, then the highest score."""
+            return bool(our_pool) and takers[c] is None, -e.score(demand(c)), c
 
         if len(cands) > FULL_RUNS:
             rough = effects(cands, max(1, runs // 4))
@@ -208,8 +212,14 @@ def deny_recommendations(series: Series, ruleset: RuleSet, us: str, pools: Mappi
             evidence = [f"In {main.player}'s pool ({main.tier.value})"
                         + (f"; also {', '.join(f'{o.player} ({o.tier.value})' for o in owners[1:])}" if len(owners) > 1 else ""),
                         f"{them} picked it in {_rate_text(r, min_sample)}" if r else f"No scouting record of {them} picking it (low sample)"]
+            if open_rates:
+                own = open_rates.own.get(c, Rate(0, 0))
+                evidence.append(f"Estimate: {demand(c):.0%} chance per game that {them} picks it when it is open"
+                                + (f" (recent games with it open: {_rate_text(own, min_sample)})" if own.total else ", going by what all teams pick"))
             usable = taker is not None or not our_pool
-            later = f"; the forecast shows {them} still has comfort options later"
+            later = "; taking it barely changes how often they run short later"
+            if open_rates:
+                later = f". {them} picks it in about {demand(c):.0%} of games when it is open, but losing it barely changes how often they run short later"
             if e.worst and e.worst[3] > e.worst[2]:
                 player, g, share, now = e.worst
                 if e.clear:
@@ -217,7 +227,7 @@ def deny_recommendations(series: Series, ruleset: RuleSet, us: str, pools: Mappi
                              f"{now:.0%} of simulations, up from {share:.0%}")
                 evidence.append(f"Forecast: {player} starts Game {g} with fewer than {threshold} comfort picks in "
                                 f"{now:.0%} of simulated series, up from {share:.0%} ({runs} runs, seed {seed})")
-            evidence.append(f"Comfort picks removed from {them} over Games {n + 1}-{max_games}: {e.comfort_drop:.1f} on average")
+            evidence.append(f"Comfort picks removed from {them} over Games {n + 1}-{max_games}: {max(e.comfort_drop, 0.0):.1f} on average")
             if taker:
                 evidence.append(f"Cost to you: it uses up one of {taker.player}'s champions too, for the rest of the series")
             if win_points_pick and c in win_points_pick:
@@ -229,8 +239,9 @@ def deny_recommendations(series: Series, ruleset: RuleSet, us: str, pools: Mappi
             else:
                 headline = f"{c} is {what}, but " + ("it is not in the pools we have for your players still to pick" if unknown
                                                       else "none of your players still to pick can play it")
-            picks.append(Recommendation("pick", c, e.score, headline + later, tuple(evidence), r is None or r.low_sample(min_sample),
+            picks.append(Recommendation("pick", c, e.score(demand(c)), headline + later, tuple(evidence), r is None or r.low_sample(min_sample),
                                         {"short_gain": round(e.short_gain, 3), "comfort_drop": round(e.comfort_drop, 3),
+                                         "estimate": round(demand(c), 4) if open_rates else None,
                                          "owner": main.player, "tier": main.tier.value,
                                          "pick_rate": None if r is None else {"count": r.count, "total": r.total},
                                          "worst": e.worst}, taker.player if taker else None, usable))
@@ -240,41 +251,50 @@ def deny_recommendations(series: Series, ruleset: RuleSet, us: str, pools: Mappi
     col = next((c for c in shift.columns if c.number == n), None) if shift else None
     col_rate = dict(col.picks) if col else {}
     fallbacks = {f.primary: f for f in shift.fallbacks} if shift else {}
-    can_ban = [c for c in sorted({e.champion for e in their_pool} | set(col_rate) | set(pick_rate))
-               if c in champions and c not in used and c not in locks.locked_for(them)]
-    scored = []
-    # This game number's own counts. If nothing they picked in it is left, rank on all games instead.
-    for own_counts in (True, False):
-        for c in can_ban:
-            r_game = col_rate.get(c, Rate(0, col.games)) if col and col.games else None
-            use_game = own_counts and r_game is not None and not r_game.low_sample(min_sample)
-            r = r_game if use_game else pick_rate.get(c)
-            if r is None or not r.count:
-                continue
-            owners = _owners(their_pool, c)
-            tier_w = TIER_WEIGHT[owners[0].tier] if owners else 0.2
-            scored.append((round((r.value or 0) * (0.5 + tier_w), 4), c, r, use_game, r_game, owners))
-        if scored:
-            break
-    scored.sort(key=lambda x: (-x[0], x[1]))
+    scored = sorted(((round(open_rates.estimate(c), 4), c) for c in set(open_rates.own) | set(open_rates.everyone)
+                     if c in champions and c not in used and c not in locks.locked_for(them)
+                     and any(rates[c].count for rates in (open_rates.own, open_rates.everyone) if c in rates)),
+                    key=lambda x: (-x[0], x[1])) if open_rates else []
+    left = ruleset.steps_for(game.first)[len(game.actions):] if game is not None and ruleset.steps else None
+    no_turns = game is not None and left is not None and (Phase.BAN, game.side_of(us)) not in left
+    all_picked = game is not None and len(game.picks(them)) >= len(ROLES)
+    over = no_turns or all_picked
+    if over:
+        scored = []
+        notes.append(f"{them} have made all their picks for Game {n}, so there is nothing left to ban." if all_picked
+                     else f"Your bans for Game {n} are done.")
+    elif open_rates and not open_rates.team_games:
+        notes.append(f"No games of {them} in the chosen matches, so the bans rest on what all teams pick.")
     pick_names = {p.champion for p in picks}
-    for score, c, r, use_game, r_game, owners in scored[:top] + [x for x in scored[top:] if ("ban", x[1]) in keep]:
-        where = f"in Game {n}" if use_game else "across all games"
-        evidence = [f"{them} picked it {where}: {_rate_text(r, min_sample)}"]
-        if r_game is not None and not use_game:
-            evidence.append(f"Game {n} alone: {_rate_text(r_game, min_sample)}" + (", too few games to rank on" if r_game.low_sample(min_sample) else ""))
-        if owners:
-            evidence.append(f"In {owners[0].player}'s pool ({owners[0].tier.value})")
+    for score, c in scored[:top] + [x for x in scored[top:] if ("ban", x[1]) in keep]:
+        own = open_rates.own.get(c, Rate(0, 0)) if open_rates else Rate(0, 0)
+        everyone = open_rates.everyone.get(c, Rate(0, 0, "chances")) if open_rates else Rate(0, 0, "chances")
+        owners = _owners(their_pool, c)
+        evidence = [f"{them}'s recent games with it open: picked in {_rate_text(own, min_sample)}" if own.total
+                    else f"It was never open in {them}'s recent games" if open_rates and open_rates.team_games
+                    else f"No games of {them} in the chosen matches",
+                    f"All teams' recent chances to pick it: taken in {_rate_text(everyone, min_sample)} (one chance per team per game)",
+                    f"Estimate: {score:.0%} chance {them} picks it if nobody bans it"]
+        if c in col_rate and col and not col.low_sample:
+            evidence.append(f"In Game {n} of past series: {col_rate[c]}")
+        evidence.append(f"In {owners[0].player}'s pool ({owners[0].tier.value})" if owners
+                        else f"Not in the pools we have for {them}'s players")
         fb = fallbacks.get(c)
         if fb and fb.replacements:
             alt, k = fb.replacements[0]
             evidence.append(f"When it was gone, {them} played {alt} at {fb.role} ({k} of {fb.unavailable} games)")
         if c in pick_names:
             evidence.append("A ban lasts one game; picking it instead denies it for the rest of the series (see deny picks)")
-        headline = f"Ban {c}: {them} picked it in {r.count}/{r.total} games {where}"
+        # Lead with their own habit when there is enough of it, else with what all teams do.
+        theirs = own.count > 0 and not own.low_sample(min_sample)
+        r = own if theirs else everyone
+        headline = f"Ban {c}: when it is open, " + (f"{them} picked it in {own} recently" if theirs
+                                                     else f"teams picked it in {everyone} recently")
+        if not own.count and not own.low_sample(min_sample):
+            headline += f", though {them} did not ({own})"
         bans.append(Recommendation("ban", c, score, headline, tuple(evidence), r.low_sample(min_sample),
-                                   {"rate": {"count": r.count, "total": r.total}, "game_specific": use_game}))
-    if not bans and dna is not None:
-        notes.append(f"No ban candidates: none of {them}'s picked champions is still available.")
+                                   {"rate": {"count": r.count, "total": r.total}, "own_habit": theirs, "estimate": score}))
+    if not bans and dna is not None and not over:
+        notes.append("No ban candidates: no champion with recent picks is still available.")
 
     return DenyResult(n, us, them, ruleset.name, mode, tuple(picks), tuple(bans), tuple(notes), seed, runs)

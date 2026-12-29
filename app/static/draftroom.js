@@ -157,7 +157,7 @@ function renderDeny(loading = false) {
     };
     setTimeout(refreshGuide);
     fill(el, head, h("p", { class: "small" }, turn, ...(d.fearless_mode === "hard_fearless"
-        ? [" If you pick a champion, ", d.them, " can't use it for the rest of the series. A ban lasts for this game only."] : [])), ...d.notes.map(n => h("p", { class: "note small" }, n)), h("div", { class: "deny-cols" }, column([term("deny", "Deny"), " picks"], ["Take these yourself to leave an opponent short of ", term("comfort", "comfort picks"), " later. Ones your players can play and that clearly hurt come first, then the biggest effect."], d.picks, "No deny picks."), column([term("ban", "Bans"), " for this game"], ["What they pick most in this game number, or in all games when there is little data. Champions their player knows best count more."], d.bans, "No ban candidates.")));
+        ? [" If you pick a champion, ", d.them, " can't use it for the rest of the series. A ban lasts for this game only."] : [])), ...d.notes.map(n => h("p", { class: "note small" }, n)), h("div", { class: "deny-cols" }, column([term("deny", "Deny"), " picks"], ["Take these yourself to leave an opponent short of ", term("comfort", "comfort picks"), " later. Ones your players can play come first. They are ranked by how likely the opponent is to pick it and how much losing it hurts them later."], d.picks, "No deny picks."), column([term("ban", "Bans"), " for this game"], ["What they are most likely to pick if nobody bans it. Based on their recent games and, where those are few, on what all teams pick."], d.bans, "No ban candidates.")));
 }
 function findChampion(name) {
     const input = $("search");
