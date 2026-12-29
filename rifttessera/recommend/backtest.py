@@ -175,6 +175,7 @@ def _test_day(matches: tuple[MatchRecord, ...], runs: int, date: str) -> list[Re
 def backtest(matches: Sequence[MatchRecord], runs: int = 400, workers: int = 1) -> list[Result]:
     dates = sorted({m.date for m in matches})
     job = partial(_test_day, tuple(matches), runs)
+    days: list[list[Result]] = []
     if workers <= 1:
         days = [job(d) for d in dates]
     else:
@@ -212,10 +213,10 @@ def summarise(results: Sequence[Result], seed: int = 1, resamples: int = 2000) -
         rng = random.Random(seed)
         draws = [Counter(rng.choices(ids, k=len(ids))) for _ in range(resamples)]
 
-        def rate(method: str, weights: Mapping[str, int]) -> float:
-            got = sum(w * by_series[s][method][0] for s, w in weights.items())
-            counted = sum(w * by_series[s][method][1] for s, w in weights.items())
-            return got / counted if counted else 0.0
+        def rate(rule: str, weights: Mapping[str, int]) -> float:
+            hits = sum(w * by_series[s][rule][0] for s, w in weights.items())
+            total = sum(w * by_series[s][rule][1] for s, w in weights.items())
+            return hits / total if total else 0.0
 
         once = {s: 1 for s in ids}
         our_draws = [rate(OURS, d) for d in draws]
