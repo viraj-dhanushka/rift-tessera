@@ -8,7 +8,7 @@ from rifttessera.scouting.common import Filter, Rate, placed_actions
 from rifttessera.scouting.shift import shift_map
 from rifttessera.scouting.tendencies import draft_dna
 from rifttessera.series.locks import compute_locks
-from rifttessera.series.models import Phase, PoolEntry, Tier
+from rifttessera.series.models import Phase, Tier
 from rifttessera.series.rules import builtin_ruleset
 
 SAMPLE = generate(7)
@@ -139,6 +139,17 @@ def test_forecast_pools_only_shrink_under_fearless():
         assert meds == sorted(meds, reverse=True)
         assert p.games[0].comfort_median == sum(
             1 for e in SAMPLE.pools[p.team] if e.player == p.player and e.tier is Tier.COMFORT)
+
+
+@settings(max_examples=25, deadline=None)
+@given(seed=st.integers(0, 2**31 - 1), threshold=st.integers(1, 5))
+def test_forecast_holds_for_any_seed(seed, threshold):
+    """Whatever the seed: the same answer twice, and no player's comfort picks ever come back."""
+    a, b = (run_forecast(teams(), SAMPLE.pools, HARD, "bo5", seed=seed, n_sims=20, threshold=threshold) for _ in range(2))
+    assert a == b
+    for p in a.players:
+        left = [o.comfort_median for o in p.games]
+        assert left == sorted(left, reverse=True)
 
 
 def test_standard_rules_never_shrink_pools():

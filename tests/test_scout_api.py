@@ -5,6 +5,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app.main as web
+from rifttessera.scouting.predict import predictability
+from rifttessera.scouting.view import predict_view
 
 
 @pytest.fixture(scope="module")
@@ -61,7 +63,7 @@ def test_patch_filter_recomputes_from_filtered_games(client):
     assert dated["dna"]["games"] < full["dna"]["games"]
 
 
-def test_shift_map_shows_rule_columns_and_style_drift_not_available(client):
+def test_shift_map_shows_rule_columns_and_styles(client):
     s = client.get("/api/scout", params={"team": "Ember Tide"}).json()["shift"]
     assert [c["number"] for c in s["columns"]] == [1, 2, 3, 4, 5]
     assert "Games 1-2" in s["saved_rule"]["text"]
@@ -69,7 +71,16 @@ def test_shift_map_shows_rule_columns_and_style_drift_not_available(client):
     saved = {p["champion"] for p in s["saved_for_later"]}
     flagged = {p["champion"] for c in s["columns"] for p in c["picks"] if p["saved"]}
     assert flagged <= saved
-    assert s["style_drift"]["available"] is False and "not available" in s["style_drift"]["reason"]
+    st = s["styles"]
+    assert st["version"] >= 1 and "judgement" in st["source"] and st["summary"] and len(st["rows"]) == 3
+    assert all(len(r["games"]) == 5 for r in st["rows"])
+
+
+def test_any_team_can_be_scouted_our_own_included(client):
+    p = client.get("/api/scout", params={"team": "Granite Owls"}).json()["predict"]
+    assert p["team"] == "Granite Owls" and "earlier games" in p["rule"] and p["summary"]
+    assert [r["role"] for r in p["roles"]] == ["top", "jungle", "mid", "bot", "support"]
+    assert p["overall"]["total"] == sum(r["rate"]["total"] for r in p["roles"])
 
 
 def test_unknown_team_is_404(client):
@@ -98,3 +109,14 @@ def test_forecast_rejects_bad_input(client):
     assert client.get("/api/forecast", params={"us": "Granite Owls", "them": "Ember Tide", "format": "bo7"}).status_code == 422
     assert client.get("/api/forecast", params={"us": "Granite Owls", "them": "Ember Tide", "runs": 10}).status_code == 422
     assert client.get("/api/forecast", params={"series": "nope"}).status_code == 404
+
+
+def test_comparisons_follow_the_filter_and_bad_dates_are_refused(client):
+    full = client.get("/api/scout", params={"team": "Ember Tide"}).json()["predict"]
+    one = client.get("/api/scout", params={"team": "Ember Tide", "patch": ["sample-1"]}).json()["predict"]
+    kept = [m for m in web.state.data.matches if m.patch == "sample-1"]
+    assert one == predict_view(predictability(kept, "Ember Tide")) and one["others"] != full["others"]
+    strict = client.get("/api/scout", params={"team": "Ember Tide", "min_sample": 20}).json()["predict"]
+    assert strict["others"]["total"] < full["others"]["total"]
+    for bad in ("10/01/2026", "last month", "2026-9-1"):
+        assert client.get("/api/scout", params={"team": "Ember Tide", "since": bad}).status_code == 422

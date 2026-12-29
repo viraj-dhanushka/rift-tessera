@@ -35,7 +35,7 @@ PyCharm (backend, tests, debugger), WebStorm (front end), DataSpell (GRID explor
 
 ## Progress (28 Dec 2026)
 
-Built and tested (229 tests, `pytest`):
+Built and tested (283 tests, `pytest`):
 - Help for newcomers (`app/web/src/help.ts`):
   - An introduction on every page that can be hidden, a "New here?" window with the pages and the words used, and dotted words that explain themselves.
   - A 3-step guided example in the Draft Room, written from the series on screen.
@@ -60,7 +60,8 @@ Built and tested (229 tests, `pytest`):
   - Q2 Fearless Shift Map:
     - Summary lines, and picks or bans by game number with low-sample columns marked.
     - Saved-for-later champions, with the rule shown, and fallbacks when their main pick is gone.
-    - Style drift is shown as "not available" because there is no composition tag file yet.
+    - Style changes: the share of picks that start fights, get stronger late or press early, in Games 1-2 and 3-5, next to all teams. The styles are our own judgement (`rifttessera/data/champion_styles.yaml`, versioned).
+  - F9 self-scout: "Scout ourselves" shows our own team. Every team gets a predictability score per role (`rifttessera/scouting/predict.py`).
   - F5 forecast:
     - A heatmap for both teams: median comfort picks left (10th–90th percentile) and the first game each player runs short.
     - A risk list for us and a target list for the opponent.
@@ -115,10 +116,10 @@ Built and tested (229 tests, `pytest`):
 - `python -m rifttessera.brief "<team>"` prints a text brief from sample data.
 - Qodana quality gate (`qodana.yaml`, `.github/workflows/qodana.yml`): checks the Python code on every push to `main` and every pull request, and one problem fails it. The tests and the TypeScript are not covered.
 - Tests on GitHub (`.github/workflows/tests.yml`): all of them on Python 3.11 and 3.13, on every push to `main` and every pull request.
+- F13 agent tools (`mcp_tools/server.py`, `.junie/mcp/mcp.json`): five read-only tools that answer from the running app. Tested over a live connection, not yet inside Junie or Air.
 
-Not built yet:
-- Features: F9, F13, and style drift in F2 (needs a composition tag file).
-- Submission: hosting the demo, work in the other JetBrains tools and the rest of the README section about them, the video.
+Not done yet:
+- Submission: hosting the demo, more work in JetBrains tools (PyCharm and Qodana are in use) and the README entries for it, the video.
 
 ## Demo (3 min)
 

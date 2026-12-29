@@ -235,7 +235,6 @@ def test_history_model_uses_strength_only_and_reports_the_draft_test():
 
 def test_ratings_reward_beating_stronger_teams():
     base = generate(7).matches[0]
-    a, b = base.team_names
     g = next(g for g in base.games if g.winner)
     past = _History(HISTORY)
     upset, expected = (dict.fromkeys((x.player for x in g.picks(g.winner)), r) for r in (-1.0, 1.0))

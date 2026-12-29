@@ -1,6 +1,6 @@
 # Rift Tessera: feature specification
 
-Status: F1 to F8 and F10 to F12 are built, except style drift in F2. F9 and F13 are not. `docs/PLAN.md` has the details.
+Status: F1 to F13 are built. `docs/PLAN.md` has the details.
 Category: Cloud9 x JetBrains "Sky's The Limit" Hackathon 2026, Category 2 (LoL: Macro Scouting & Draft Management System).
 Deadline: 12 Jan 2027, 11:00 PT.
 

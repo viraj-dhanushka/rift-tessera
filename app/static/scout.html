@@ -29,6 +29,10 @@
         <span>We are</span>
         <select id="us-select" aria-label="Our team"></select>
       </label>
+      <div class="chips" role="group" aria-label="Whose games to look at">
+        <button id="look-them" class="chip plain" type="button" aria-pressed="true">Scout the opponent</button>
+        <button id="look-us" class="chip plain" type="button" aria-pressed="false">Scout ourselves</button>
+      </div>
     </div>
   </header>
 
@@ -49,6 +53,7 @@
   </section>
 
   <main class="scout">
+    <p id="self-note" class="self-note" hidden>You are looking at your own team, the way an opponent would. Use it to see which habits give you away.</p>
     <section class="q-block" aria-labelledby="q1-title">
       <header class="q-head">
         <span class="q-tag">1</span>
@@ -83,6 +88,19 @@
       </div>
     </section>
 
+    <section class="q-block" aria-labelledby="predict-title">
+      <header class="q-head">
+        <span class="q-tag alt" aria-hidden="true">+</span>
+        <div>
+          <h2 id="predict-title">How easy is <span class="team-name"></span> to predict?</h2>
+          <p class="muted">If a rival simply expected each player's two usual <button type="button" class="term" data-term="champion">champions</button>, how often would they be right?</p>
+        </div>
+      </header>
+      <ul id="predict-summary" class="callouts"></ul>
+      <article class="panel" aria-label="How predictable each role is"><div id="predict"></div>
+        <details class="bp-how"><summary>How this is worked out</summary><p id="predict-rule" class="muted small"></p></details></article>
+    </section>
+
     <section class="q-block" aria-labelledby="q2-title">
       <header class="q-head">
         <span class="q-tag">2</span>
@@ -104,7 +122,10 @@
         <article class="panel"><h3>Saved for later</h3><p id="saved-rule" class="muted small"></p><div id="saved"></div></article>
         <article class="panel"><h3>Fallbacks when their main pick is gone</h3><p class="muted small">Main pick = the champion they play most in that role. "Gone" = already used in the series, or banned before their pick.</p><div id="fallbacks"></div></article>
       </div>
-      <p id="style-drift" class="muted small not-available"></p>
+      <article class="panel" aria-labelledby="p-styles"><h3 id="p-styles">Does their style of play change?</h3>
+        <p id="style-summary"></p>
+        <div id="styles" class="scroll-x"></div>
+        <p id="style-basis" class="muted small"></p></article>
     </section>
 
     <section id="forecast" class="q-block" aria-labelledby="f5-title">

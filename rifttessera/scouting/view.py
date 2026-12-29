@@ -11,7 +11,9 @@ from rifttessera.forecast.simulate import ForecastResult, risk_list
 from rifttessera.series.models import MatchRecord
 
 from .common import Filter, Rate
+from .predict import RULE, Predictability
 from .shift import ShiftMap
+from .styles import StyleShift
 from .tendencies import ChampionStats, DraftDNA
 
 
@@ -44,7 +46,23 @@ def dna_view(d: DraftDNA, limit: int = 10) -> dict[str, Any]:
     }
 
 
-def shift_view(s: ShiftMap) -> dict[str, Any]:
+def predict_view(p: Predictability) -> dict[str, Any]:
+    m = p.min_sample
+    return {"team": p.team, "rule": RULE, "summary": p.summary, "overall": rate(p.overall, len(p.roles) * m), "others": rate(p.others, len(p.roles) * m),
+            "roles": [{"role": r.role, "rate": rate(r.team, m), "others": rate(r.others, m), "clear": r.clear,
+                       "expect": [{"champion": c, "rate": rate(x, m)} for c, x in r.expect]} for r in p.roles]}
+
+
+def style_view(s: StyleShift, min_sample: int) -> dict[str, Any]:
+    def r(x: Rate) -> dict[str, Any]:
+        return rate(x, 5 * min_sample)  # five picks a game, and the minimum is in games
+    return {"version": s.version, "source": s.source, "summary": s.summary, "unlisted": list(s.unlisted),
+            "rows": [{"style": x.style, "name": x.name, "meaning": x.meaning, "games": [r(g) for g in x.games],
+                      "early": r(x.early), "late": r(x.late), "all_early": r(x.all_early), "all_late": r(x.all_late),
+                      "clear": x.clear} for x in s.rows]}
+
+
+def shift_view(s: ShiftMap, styles: StyleShift) -> dict[str, Any]:
     m = s.min_sample
     saved = {p.champion for p in s.saved_for_later}
     return {
@@ -62,9 +80,7 @@ def shift_view(s: ShiftMap) -> dict[str, Any]:
                        "replacements": [{"champion": c, "count": k} for c, k in f.replacements]}
                       for f in s.fallbacks],
         "summary": list(s.summary),
-        # Style drift needs composition tags from a versioned data file, which does not exist yet.
-        "style_drift": {"available": False,
-                        "reason": "not available: no composition tag file yet (needs engage/scaling/early tags per champion)"},
+        "styles": style_view(styles, m),
     }
 
 

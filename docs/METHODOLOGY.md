@@ -24,6 +24,17 @@ It is built around the two coaching questions in the Category 2 brief, for Cloud
 - Picks and bans are counted separately for each game number, using Fearless series only.
 - **Saved for later** marks champions they rarely pick in Games 1 and 2 but do pick in Games 3 to 5. The rule is printed on the page.
 - **Fallbacks** show what each role turns to when its usual champion is gone.
+- **Style of play** compares the share of picks that start fights, get stronger late or press early, in Games 1 and 2 against Games 3 to 5, with all teams beside it. Which champion has which style is **our own judgement**, kept in a versioned file, not something the match data says. A change is named only when chance would rarely produce it. On the GRID data that happens for 4 of 44 teams.
+
+## Supporting detail: how easy is a team to predict?
+
+*Scouting page, for the opponent, or for your own team with "Scout ourselves".*
+
+- For each past pick we ask: would a rival who expected the two champions that role had picked most, over its last 20 picks, have been right? Champions already banned, picked or used up are skipped.
+- Only earlier days and earlier games of the same series are used, never the result being guessed.
+- On the GRID data the guess is right for about 40% of picks over all teams. Among teams with at least 100 such picks, it ranges from 29% (131/445) to 49% (255/520).
+- A role is called easier or harder to guess only when the gap to other teams would rarely happen by chance.
+- This is a simple yardstick for habit. It does not predict the next pick, and being hard to guess is not shown to win games.
 
 ## Supporting detail: the early game
 

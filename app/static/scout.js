@@ -13,10 +13,13 @@ const st = {
     until: params.get("until") ?? "",
     minSample: Number(params.get("min_sample") ?? 5),
     series: params.get("series") ?? "",
+    self: params.get("self") === "1", // look at our own games, as an opponent would (F9)
     showBans: false,
     view: null,
     allPatches: [],
 };
+/** The team whose past games the page shows. The forecast always covers both teams. */
+const viewed = () => (st.self ? st.us : st.team);
 function syncUrl() {
     const q = new URLSearchParams();
     q.set("team", st.team);
@@ -31,6 +34,8 @@ function syncUrl() {
         q.set("min_sample", String(st.minSample));
     if (st.series)
         q.set("series", st.series);
+    if (st.self)
+        q.set("self", "1");
     history.replaceState(null, "", `/scout?${q}${location.hash}`);
 }
 // ---------- small renderers ----------
@@ -57,7 +62,7 @@ function filterQuery() {
         q.set("until", st.until);
     return q;
 }
-const played = (champion) => champCard(st.team, champion, filterQuery);
+const played = (champion) => champCard(st.view?.team ?? viewed(), champion, filterQuery);
 // ---------- Q1: Draft DNA ----------
 function renderDNA(d) {
     fill($("top5"), ...(d.top.length ? d.top.map((t, i) => h("li", { class: `top-item k-${t.kind}` }, h("span", { class: "top-n" }, i + 1), h("span", { class: "top-text" }, t.text, h("span", { class: "kind" }, t.kind.replace("_", " "))), rateEl(t.rate))) : [h("li", { class: "muted" }, `Fewer than ${d.min_sample} games match these filters, so nothing is ranked.`)]));
@@ -99,8 +104,24 @@ function renderShift(s) {
     fill($("saved"), table(["Champion", "Role", "Games 1–2", "Games 3–5"], s.saved_for_later.map(p => [played(p.champion), p.role ?? "not set", rateEl(p.early), rateEl(p.late)]), "No champion meets the rule with these filters."));
     fill($("fallbacks"), table(["Role", "Main pick", "Played when open", "Gone", "Instead they pick"], s.fallbacks.map(f => [f.role, played(f.primary), rateEl(f.primary_rate), `${f.unavailable} games`,
         f.replacements.length ? h("span", {}, ...f.replacements.slice(0, 3).map((r, i) => h("span", { class: i ? "muted" : "" }, `${i ? ", " : ""}${r.champion} ${r.count}`))) : h("span", { class: "muted" }, "—")]), "No picks in these games."));
-    $("style-drift").textContent = "How their style of play changes: not available yet.";
-    $("style-drift").title = s.style_drift.reason;
+    renderStyles(s.styles);
+}
+function renderStyles(s) {
+    $("style-summary").textContent = s.summary;
+    fill($("styles"), table(["Style", "Game 1", "Game 2", "Game 3", "Game 4", "Game 5", "Games 1–2", "Games 3–5", "All teams, 1–2", "All teams, 3–5"], s.rows.map(r => [h("span", {}, r.name, h("span", { class: "muted small style-what" }, r.meaning)),
+        ...[...r.games, r.early, r.late, r.all_early, r.all_late].map(x => rateEl(x, { bar: false }))]), "No styles listed."));
+    $("style-basis").textContent = `Share of picks with each style. A champion can have several styles or none. Champion styles, version ${s.version}: ${s.source}`
+        + (s.unlisted.length ? ` Not in the list, so not counted: ${s.unlisted.join(", ")}.` : "");
+}
+// ---------- F9: predictability ----------
+function renderPredict(p) {
+    fill($("predict-summary"), h("li", {}, p.summary));
+    fill($("predict"), table(["Role", "Guessed right", "Other teams", "What a rival would expect next"], [
+        ...p.roles.map(r => [r.role, rateEl(r.rate), rateEl(r.others),
+            r.expect.length ? h("span", {}, ...r.expect.flatMap((e, i) => [i ? ", " : "", played(e.champion), h("span", { class: "muted" }, ` ${e.rate.count} of last ${e.rate.total}`)])) : h("span", { class: "muted" }, "no picks")]),
+        [h("strong", {}, "All roles"), rateEl(p.overall), rateEl(p.others), ""],
+    ], "No picks in these games."));
+    $("predict-rule").textContent = `${p.rule}. A role is called easier or harder to guess only if the gap would rarely happen by chance.`;
 }
 // ---------- F5: forecast ----------
 let fcToken = 0;
@@ -165,17 +186,40 @@ function renderForecast(fc) {
     }));
 }
 // ---------- loading ----------
+let scoutToken = 0;
+let shownSelf = st.self; // what the page shows now, to go back to if a request fails
+function markLook() {
+    $("self-note").hidden = !st.self;
+    $("look-them").setAttribute("aria-pressed", String(!st.self));
+    $("look-us").setAttribute("aria-pressed", String(st.self));
+}
 async function loadScout() {
+    const token = ++scoutToken;
+    markLook();
     const q = filterQuery();
-    q.set("team", st.team);
+    q.set("team", viewed());
     syncUrl();
     try {
         const v = await api(`/api/scout?${q}`);
+        if (token !== scoutToken)
+            return; // a newer choice is on its way
+        const known = st.patches.filter(p => v.options.patches.includes(p));
+        if (known.length !== st.patches.length) { // chosen for another team
+            st.patches = known;
+            toast(`${v.team} did not play on every patch you chose, so those were taken out of the filter.`);
+            return loadScout();
+        }
         st.view = v;
         st.allPatches = v.options.patches;
+        shownSelf = st.self;
         renderAll(v);
     }
     catch (e) {
+        if (token !== scoutToken)
+            return;
+        st.self = shownSelf;
+        markLook();
+        syncUrl();
         toast(e.message);
     }
 }
@@ -199,6 +243,7 @@ function renderAll(v) {
     fill($("basis"), h("strong", {}, `${d.games} games`), ` in ${d.series} series`, filtered ? " (filtered)" : "", h("details", { class: "sources" }, h("summary", {}, `${d.sources.length} sources`), h("ul", {}, ...d.sources.map(s => h("li", {}, s.replace(/^generated:/, "generated sample "))))));
     renderDNA(d);
     renderMacro(v.macro);
+    renderPredict(v.predict);
     renderShift(v.shift);
     $("foot").textContent = `Everything about past games uses only the games that match the filters. Low sample = fewer than ${v.filter.min_sample} games.`;
 }
@@ -228,16 +273,30 @@ async function boot() {
     };
     fillTeams();
     teamSel.addEventListener("change", () => {
+        if (st.us === teamSel.value)
+            st.us = st.team; // choosing our own team swaps the two
         st.team = teamSel.value;
-        if (st.us === st.team)
-            st.us = names.find(n => n !== st.team) ?? st.us;
         st.series = "";
         fillTeams();
         fillSeries();
         void loadScout();
         void loadForecast();
     });
-    usSel.addEventListener("change", () => { st.us = usSel.value; st.series = ""; fillSeries(); syncUrl(); void loadForecast(); });
+    usSel.addEventListener("change", () => {
+        st.us = usSel.value;
+        st.series = "";
+        fillSeries();
+        syncUrl();
+        if (st.self)
+            void loadScout();
+        void loadForecast();
+    });
+    const look = (self) => { if (st.self !== self) {
+        st.self = self;
+        void loadScout();
+    } };
+    $("look-them").addEventListener("click", () => look(false));
+    $("look-us").addEventListener("click", () => look(true));
     const seriesSel = $("fc-series");
     const fillSeries = () => {
         const usable = series.filter(s => s.teams.includes(st.team) && s.teams.includes(st.us));

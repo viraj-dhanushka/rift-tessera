@@ -36,7 +36,7 @@ A tessera is a single tile in a mosaic. In a Fearless series, every game locks i
 ## Layout
 
 - `rifttessera/`: the core library (data, scouting, series, model, forecast, recommend, pools, prepsheet).
-- `app/`: web UI (FastAPI in `app/main.py`, TypeScript in `app/web/src`, static files in `app/static`). `mcp_tools/`: a placeholder for read-only IDE agent tools, not built yet.
+- `app/`: web UI (FastAPI in `app/main.py`, TypeScript in `app/web/src`, static files in `app/static`). `mcp_tools/`: read-only tools for coding agents in the IDE.
 - `data/grid/`: GRID data (gitignored; see the data license).
 - `docs/`: plan, specification and specs. `.junie/`: guidelines for coding agents.
 
@@ -53,10 +53,11 @@ Then open http://127.0.0.1:8000. No GRID data, login or API keys are needed; wit
 
 - **Draft Room** (`/`): opens on a demo Bo5 with Games 1 and 2 locked and Game 3 ready to draft. The win bar shows the model's estimate. On sample data, hover a champion during a pick to see how it would change the estimate. The "How accurate is this?" link shows the model's accuracy and calibration. Under the grid, "What to pick or ban next" lists picks that take a champion from the opponent for the rest of the series, and bans for this game, each with its evidence. Useful picks your own players can play come first.
 - **Series Budget** (`/budget`): plans which champion each player uses in each remaining game, and compares two plans side by side. Plans are copies, so the live series never changes.
-- **Scouting** (`/scout`): has four sections. Choose an underlined champion name in the first three, or a picked champion in the Draft Room, to open its early-game card.
+- **Scouting** (`/scout`): has five sections. "Scout ourselves" shows your own team the way an opponent sees it. Choose an underlined champion name in the first four, or a picked champion in the Draft Room, to open its early-game card.
   - The first shows the habits the opponent repeats (Draft DNA).
   - The second shows how they play the early game.
-  - The third shows how they change in later Fearless games (Shift Map).
+  - The third shows how easy each role is to predict: how often a rival who expected the two usual champions would have been right, next to other teams.
+  - The fourth shows how they change in later Fearless games (Shift Map), in champions and in style of play. The style of each champion is our own judgement, kept in `rifttessera/data/champion_styles.yaml`.
   - The pool forecast covers both teams. It can start from the live series' locked games. The Draft Room's "Pool forecast" button opens it that way.
 - **Pools** (`/pools`): imports a CSV or `.xlsx` file, with a screen to match its columns and fix names it does not know. Pools can also be edited by hand, built from match data and exported. Changes last until the app restarts, so export to keep them.
 - **Prep Sheet** (`/prep`): one page per opponent to print or save as a PDF. It puts the scouting, your pinned moves, who runs short and your chosen plan together, with the sample size behind every figure.
@@ -73,11 +74,22 @@ cd app/web && npm install && npm run build                    # rebuild the fron
 
 The front end is TypeScript in `app/web/src`, compiled to `app/static/*.js`. The compiled file is committed so the app runs without Node.
 
+## Ask the board from your IDE
+
+`mcp_tools/server.py` gives a coding agent five read-only tools over MCP: `series_state`, `remaining_pool`, `opponent_tendencies`, `forecast` and `recommendations`. They read from the running app, so the agent sees the same board as the coach, and they can't change it.
+
+1. Start the app on port 8010 (the shared "Rift Tessera app" run configuration in PyCharm does this).
+2. Junie should find the tools through `.junie/mcp/mcp.json`. For another agent, run `.venv/bin/python -m mcp_tools.server` with `RIFT_URL` set to the app's address.
+
+With GRID data loaded, the answers contain GRID data, so the agent's provider must be opted out of training and retention.
+
 ## JetBrains tools
 
-`.junie/guidelines.md` holds the project rules for Junie and other coding agents. The JetBrains tools used, and what each one did, will be listed here before submission.
+`.junie/guidelines.md` holds the project rules for Junie and other coding agents. Tools used so far, and what each one did:
 
-In use now: **Qodana** checks the Python code on every push to `main` and every pull request, and one problem fails the check. The rules are in [qodana.yaml](qodana.yaml), and the results are under [Actions](https://github.com/viraj-dhanushka/rift-tessera/actions/workflows/qodana.yml). It does not cover the tests or the TypeScript front end.
+**PyCharm** (2026.3) runs the app and all the tests from shared run configurations, kept in `.idea/runConfigurations`. Its code inspection of `tests/`, a folder Qodana skips, found that the pool forecast had no test over random seeds: the tools for one were imported but never used. The test was added, with a small cleanup. Claude Code wrote both edits and applied them through PyCharm's built-in MCP Server, which lets an agent use the IDE's own edit, inspection and run tools. The story is in [docs/WORKFLOW_STORY.md](docs/WORKFLOW_STORY.md).
+
+**Qodana** checks the Python code on every push to `main` and every pull request, and one problem fails the check. The rules are in [qodana.yaml](qodana.yaml), and the results are under [Actions](https://github.com/viraj-dhanushka/rift-tessera/actions/workflows/qodana.yml). It does not cover the tests or the TypeScript front end.
 
 ## Host the public demo
 

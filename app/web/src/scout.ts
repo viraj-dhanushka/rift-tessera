@@ -23,13 +23,21 @@ interface Shift {
   team: string; series: number; excluded_series: number; min_sample: number; columns: Column[];
   saved_rule: { text: string }; saved_for_later: { champion: string; role: string | null; early: Rate; late: Rate }[];
   fallbacks: { role: string; primary: string; primary_rate: Rate; unavailable: number; replacements: { champion: string; count: number }[] }[];
-  summary: string[]; style_drift: { available: boolean; reason: string };
+  summary: string[]; styles: Styles;
+}
+interface Styles {
+  version: number; source: string; summary: string; unlisted: string[];
+  rows: { style: string; name: string; meaning: string; games: Rate[]; early: Rate; late: Rate; all_early: Rate; all_late: Rate; clear: boolean }[];
+}
+interface Predict {
+  team: string; rule: string; summary: string; overall: Rate; others: Rate;
+  roles: { role: string; rate: Rate; others: Rate; clear: boolean; expect: { champion: string; rate: Rate }[] }[];
 }
 interface ScoutView {
   team: string; data_source: DataSource;
   filter: { patches: string[] | null; since: string | null; until: string | null; min_sample: number };
   options: { patches: string[]; first_date: string | null; last_date: string | null };
-  dna: DNA; shift: Shift; macro: MacroCard;
+  dna: DNA; shift: Shift; macro: MacroCard; predict: Predict;
 }
 interface Outlook { game: number; comfort_median: number; comfort_p10: number; comfort_p90: number; total_median: number; out_of_pool: number; }
 interface FcPlayer { player: string; role: string; pool_size: number; has_pool: boolean; first_short_game: number | null; games: Outlook[]; }
@@ -53,10 +61,14 @@ const st = {
   until: params.get("until") ?? "",
   minSample: Number(params.get("min_sample") ?? 5),
   series: params.get("series") ?? "",
+  self: params.get("self") === "1", // look at our own games, as an opponent would (F9)
   showBans: false,
   view: null as ScoutView | null,
   allPatches: [] as string[],
 };
+
+/** The team whose past games the page shows. The forecast always covers both teams. */
+const viewed = () => (st.self ? st.us : st.team);
 
 function syncUrl(): void {
   const q = new URLSearchParams();
@@ -67,6 +79,7 @@ function syncUrl(): void {
   if (st.until) q.set("until", st.until);
   if (st.minSample !== 5) q.set("min_sample", String(st.minSample));
   if (st.series) q.set("series", st.series);
+  if (st.self) q.set("self", "1");
   history.replaceState(null, "", `/scout?${q}${location.hash}`);
 }
 
@@ -101,7 +114,7 @@ function filterQuery(): URLSearchParams {
   if (st.until) q.set("until", st.until);
   return q;
 }
-const played = (champion: string) => champCard(st.team, champion, filterQuery);
+const played = (champion: string) => champCard(st.view?.team ?? viewed(), champion, filterQuery);
 
 // ---------- Q1: Draft DNA ----------
 
@@ -176,8 +189,28 @@ function renderShift(s: Shift): void {
     s.fallbacks.map(f => [f.role, played(f.primary), rateEl(f.primary_rate), `${f.unavailable} games`,
       f.replacements.length ? h("span", {}, ...f.replacements.slice(0, 3).map((r, i) => h("span", { class: i ? "muted" : "" }, `${i ? ", " : ""}${r.champion} ${r.count}`))) : h("span", { class: "muted" }, "—")]),
     "No picks in these games."));
-  $("style-drift").textContent = "How their style of play changes: not available yet.";
-  $("style-drift").title = s.style_drift.reason;
+  renderStyles(s.styles);
+}
+
+function renderStyles(s: Styles): void {
+  $("style-summary").textContent = s.summary;
+  fill($("styles"), table(["Style", "Game 1", "Game 2", "Game 3", "Game 4", "Game 5", "Games 1–2", "Games 3–5", "All teams, 1–2", "All teams, 3–5"],
+    s.rows.map(r => [h("span", {}, r.name, h("span", { class: "muted small style-what" }, r.meaning)),
+      ...[...r.games, r.early, r.late, r.all_early, r.all_late].map(x => rateEl(x, { bar: false }))]), "No styles listed."));
+  $("style-basis").textContent = `Share of picks with each style. A champion can have several styles or none. Champion styles, version ${s.version}: ${s.source}`
+    + (s.unlisted.length ? ` Not in the list, so not counted: ${s.unlisted.join(", ")}.` : "");
+}
+
+// ---------- F9: predictability ----------
+
+function renderPredict(p: Predict): void {
+  fill($("predict-summary"), h("li", {}, p.summary));
+  fill($("predict"), table(["Role", "Guessed right", "Other teams", "What a rival would expect next"], [
+    ...p.roles.map(r => [r.role, rateEl(r.rate), rateEl(r.others),
+      r.expect.length ? h("span", {}, ...r.expect.flatMap((e, i) => [i ? ", " : "", played(e.champion), h("span", { class: "muted" }, ` ${e.rate.count} of last ${e.rate.total}`)])) : h("span", { class: "muted" }, "no picks")] as Child[]),
+    [h("strong", {}, "All roles"), rateEl(p.overall), rateEl(p.others), ""],
+  ], "No picks in these games."));
+  $("predict-rule").textContent = `${p.rule}. A role is called easier or harder to guess only if the gap would rarely happen by chance.`;
 }
 
 // ---------- F5: forecast ----------
@@ -245,16 +278,39 @@ function renderForecast(fc: Forecast): void {
 
 // ---------- loading ----------
 
+let scoutToken = 0;
+let shownSelf = st.self; // what the page shows now, to go back to if a request fails
+
+function markLook(): void {
+  $("self-note").hidden = !st.self;
+  $("look-them").setAttribute("aria-pressed", String(!st.self));
+  $("look-us").setAttribute("aria-pressed", String(st.self));
+}
+
 async function loadScout(): Promise<void> {
+  const token = ++scoutToken;
+  markLook();
   const q = filterQuery();
-  q.set("team", st.team);
+  q.set("team", viewed());
   syncUrl();
   try {
     const v = await api<ScoutView>(`/api/scout?${q}`);
+    if (token !== scoutToken) return; // a newer choice is on its way
+    const known = st.patches.filter(p => v.options.patches.includes(p));
+    if (known.length !== st.patches.length) { // chosen for another team
+      st.patches = known;
+      toast(`${v.team} did not play on every patch you chose, so those were taken out of the filter.`);
+      return loadScout();
+    }
     st.view = v;
     st.allPatches = v.options.patches;
+    shownSelf = st.self;
     renderAll(v);
   } catch (e) {
+    if (token !== scoutToken) return;
+    st.self = shownSelf;
+    markLook();
+    syncUrl();
     toast((e as Error).message);
   }
 }
@@ -281,6 +337,7 @@ function renderAll(v: ScoutView): void {
       h("ul", {}, ...d.sources.map(s => h("li", {}, s.replace(/^generated:/, "generated sample "))))));
   renderDNA(d);
   renderMacro(v.macro);
+  renderPredict(v.predict);
   renderShift(v.shift);
   $("foot").textContent = `Everything about past games uses only the games that match the filters. Low sample = fewer than ${v.filter.min_sample} games.`;
 }
@@ -307,12 +364,18 @@ async function boot(): Promise<void> {
   };
   fillTeams();
   teamSel.addEventListener("change", () => {
+    if (st.us === teamSel.value) st.us = st.team; // choosing our own team swaps the two
     st.team = teamSel.value;
-    if (st.us === st.team) st.us = names.find(n => n !== st.team) ?? st.us;
     st.series = "";
     fillTeams(); fillSeries(); void loadScout(); void loadForecast();
   });
-  usSel.addEventListener("change", () => { st.us = usSel.value; st.series = ""; fillSeries(); syncUrl(); void loadForecast(); });
+  usSel.addEventListener("change", () => { st.us = usSel.value; st.series = ""; fillSeries(); syncUrl();
+    if (st.self) void loadScout();
+    void loadForecast();
+  });
+  const look = (self: boolean) => { if (st.self !== self) { st.self = self; void loadScout(); } };
+  $("look-them").addEventListener("click", () => look(false));
+  $("look-us").addEventListener("click", () => look(true));
 
   const seriesSel = $("fc-series") as HTMLSelectElement;
   const fillSeries = () => {

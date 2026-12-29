@@ -61,7 +61,7 @@ class ShiftMap:
     summary: tuple[str, ...]
 
 
-def _is_fearless(name: str) -> bool:
+def is_fearless(name: str) -> bool:
     try:
         return builtin_ruleset(name).is_fearless
     except RuleSetError:
@@ -72,7 +72,7 @@ def shift_map(matches: Iterable[MatchRecord], team: str, flt: Filter | None = No
               min_sample: int = DEFAULT_MIN_SAMPLE, rule: SavedRule = SavedRule(0.10, 0.25),
               top_n: int = 8) -> ShiftMap:
     matches = list(matches)
-    fearless = [m for m in matches if _is_fearless(m.ruleset_name)]
+    fearless = [m for m in matches if is_fearless(m.ruleset_name)]
     excluded = len({m.id for m in matches if team in m.team_names and m not in fearless})
     tgs = team_games(fearless, team, flt)
 

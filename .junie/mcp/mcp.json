@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "rift-tessera": {
+      "command": ".venv/bin/python",
+      "args": ["-m", "mcp_tools.server"],
+      "env": { "RIFT_URL": "http://127.0.0.1:8010" }
+    }
+  }
+}

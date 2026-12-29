@@ -123,7 +123,7 @@ const idea = () => [
 const INTRO = {
     draft: () => ({ title: "New to this? Start here", text: [...idea(), " Rift Tessera shows a coach what is gone, who is running out, and what to pick next."] }),
     scout: () => ({ title: "What this page shows", text: [
-            "What the opponent did in past games: what they often ", term("ban", "ban"), " and ", term("pick", "pick"), ", what they save for later games, and when each player is likely to be ",
+            "What a team did in past games, the opponent's or your own: what they often ", term("ban", "ban"), " and ", term("pick", "pick"), ", what they save for later games, and when each player is likely to be ",
             term("short", "running short"), ". A number like ", term("count", "37/59"), " means it happened in 37 of 59 games."
         ] }),
     budget: () => ({ title: "What this page shows", text: [

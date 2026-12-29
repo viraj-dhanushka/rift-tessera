@@ -140,3 +140,44 @@ One entry per delegated task: what was asked, what the agent got wrong, how it w
 - The review also found generated dragons coming back too soon, and a write-up that still said this feature was not built.
 
 **Result:** the figures agree with GRID's own flags wherever they exist. The public demo has the same cards on generated data, with habits the tests can check for.
+
+## 29 Dec 2026: a missing test, found by PyCharm (PyCharm and Claude Code)
+
+**Asked:** set the project up in PyCharm, inspect the tests and fix something real.
+
+**How it went**
+
+- The app and the tests were set up as run configurations in PyCharm and stored with the project.
+- PyCharm's inspection of `tests/` listed 1 error, 21 warnings and 12 weak warnings for Python. Qodana skips that folder.
+- The error was a false alarm: the name it could not find is there when the app runs, and the test that uses it passes.
+- The useful find was a plain "unused import". The pool forecast's test file loaded the tools for testing many random cases but never used them, so the forecast's main rules were only tested with a few fixed seeds.
+- Claude Code wrote the missing test and applied it through PyCharm's MCP Server. It tries 25 random cases, and checks that the same seed gives the same answer and that a player's comfort picks never come back. It found no bug in the forecast.
+
+**What went wrong, and the fix**
+
+- The project was first opened one folder too deep, so PyCharm showed no tests.
+- One test failed in the first full run and passed in the next. Two project files had been saved during that run. That test starts extra processes, which probably loaded newer code than the main one. This was not confirmed.
+- After the fix, PyCharm reported no warnings at all in one file. That was wrong: its check had timed out and returned an empty list. Run again, it showed 8.
+
+**Result:** all 245 tests pass in PyCharm. The four "unused" warnings in the two files are gone. The warnings left in them are about types and style.
+
+## 29 Dec 2026: self-scout, style changes and agent tools, F9, F2 and F13 (Claude Code and PyCharm)
+
+**Asked:** build what was left in the plan.
+
+**How it went**
+
+- Claude Code wrote the three features. Separate agents then reviewed them from three angles: the numbers, the page, and the agent tools with their tests.
+- One reviewer wrote its own version of the predictability score from the rule printed on the page. All 10,496 comparisons with ours matched.
+- PyCharm inspected the new Python files and ran the full test suite.
+
+**What went wrong, and the fix**
+
+- Clicking quickly between "Scout the opponent" and "Scout ourselves" could show one team's numbers under the other team's name, if the first answer came back late. Late answers are now dropped.
+- With very few games, the page said that no role was easier to guess. Nothing had been compared, so it now says there were too few games.
+- A style figure from a single game was not marked as a small sample, because it counts five picks per game.
+- An agent could write a date as "last month" and get numbers for the wrong period without any warning. Such dates are now refused with a reason.
+- The first tests passed even when a reviewer broke the code on purpose, such as swapping "easier" and "harder". After adding tests we broke the code in 22 ways: 19 were caught at once. Tests were then added for the other three.
+- PyCharm warned that a role might be empty in the new score. The code already skipped those picks, but it was rewritten so that this is plain to see.
+
+**Result:** all 283 tests pass in PyCharm. The agent tools were tried over a live connection, but not yet from Junie or Air.

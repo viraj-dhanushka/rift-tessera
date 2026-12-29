@@ -37,12 +37,14 @@ from rifttessera.pools.derive import DEFAULT_RULE, PoolRule
 from rifttessera.prepsheet.sheet import prep_sheet
 from rifttessera.recommend.budget import Budget, BudgetError, Objective, budget_view, check_pick, situation, suggest_picks
 from rifttessera.recommend.deny import deny_recommendations
-from rifttessera.scouting.common import DEFAULT_MIN_SAMPLE, Filter
+from rifttessera.scouting.common import DEFAULT_MIN_SAMPLE, Filter, Rate
 from rifttessera.scouting.macro import macro_view
 from rifttessera.scouting.openpicks import open_picks
+from rifttessera.scouting.predict import everyone_hits, predictability
 from rifttessera.scouting.shift import shift_map
+from rifttessera.scouting.styles import style_shift
 from rifttessera.scouting.tendencies import draft_dna
-from rifttessera.scouting.view import dna_view, filter_options, forecast_view, make_filter, shift_view
+from rifttessera.scouting.view import dna_view, filter_options, forecast_view, make_filter, predict_view, shift_view
 from rifttessera.series.auditlog import AuditLog
 from rifttessera.series.models import ROLES, MatchRecord, Player, PoolEntry, Side, Team, Tier
 from rifttessera.series.rules import FEARLESS_MODES, RuleSetError, builtin_ruleset
@@ -67,6 +69,7 @@ class AppState:
         self.labels: dict[str, str] = {}
         self.forecasts: dict[tuple, dict[str, Any]] = {}
         self.denies: dict[tuple, dict[str, Any]] = {}
+        self.guesses: dict[tuple, dict[str, Rate]] = {}  # filter -> how predictable all teams are (F9)
         self.budgets: dict[str, Budget] = {}  # plan branch -> its champion budget (F7)
         self.roots: dict[str, str] = {}       # plan branch -> the live series it came from
         self.budget_views: dict[tuple, dict[str, Any]] = {}
@@ -523,15 +526,26 @@ def _source_names(sources: tuple[str, ...]) -> list[str]:
             for s in sources]
 
 
+def _day(d: date | None) -> str | None:
+    return d.isoformat() if d else None
+
+
 @app.get("/api/scout")
-def scout(team: str, patch: list[str] | None = Query(default=None), since: str | None = None,
-          until: str | None = None, min_sample: int = Query(default=DEFAULT_MIN_SAMPLE, ge=1, le=50)) -> dict[str, Any]:
-    """Draft DNA and Fearless Shift Map for one team, from the filtered games only."""
+def scout(team: str, patch: list[str] | None = Query(default=None), since: date | None = None,
+          until: date | None = None, min_sample: int = Query(default=DEFAULT_MIN_SAMPLE, ge=1, le=50)) -> dict[str, Any]:
+    """Draft DNA, Fearless Shift Map and predictability for one team, from the filtered games only."""
     _known_team(team)
-    flt = make_filter(patch, since, until)
+    flt = make_filter(patch, _day(since), _day(until))
     matches = state.data.matches
     dna = draft_dna(matches, team, flt, min_sample)
     sm = shift_map(matches, team, flt, min_sample)
+    key = (flt, min_sample)
+    with state.lock:
+        if key not in state.guesses:
+            if len(state.guesses) > 16:
+                state.guesses.clear()
+            state.guesses[key] = everyone_hits(matches, flt, min_sample)
+        everyone = state.guesses[key]
     return {
         "team": team,
         "data_source": state.data.info(),
@@ -539,20 +553,21 @@ def scout(team: str, patch: list[str] | None = Query(default=None), since: str |
                    "until": flt.until, "min_sample": min_sample},
         "options": filter_options(matches, team),
         "dna": {**dna_view(dna), "sources": _source_names(dna.sources)},
-        "shift": shift_view(sm),
+        "shift": shift_view(sm, style_shift(matches, team, flt, min_sample)),
+        "predict": predict_view(predictability(matches, team, flt, min_sample, everyone)),
         "macro": macro_view(matches, state.data.early, team, None, flt, min_sample),
     }
 
 
 @app.get("/api/macro")
-def macro(team: str, champion: str, patch: list[str] | None = Query(default=None), since: str | None = None,
-          until: str | None = None, min_sample: int = Query(default=DEFAULT_MIN_SAMPLE, ge=1, le=50)) -> dict[str, Any]:
+def macro(team: str, champion: str, patch: list[str] | None = Query(default=None), since: date | None = None,
+          until: date | None = None, min_sample: int = Query(default=DEFAULT_MIN_SAMPLE, ge=1, le=50)) -> dict[str, Any]:
     """Macro context card (F8): how this team's early game goes with this champion, and without it."""
     _known_team(team)
     name = state.service.champions.match(champion)
     if name is None:
         raise HTTPException(status_code=404, detail=f"{champion!r} is not in the champion list")
-    card = macro_view(state.data.matches, state.data.early, team, name, make_filter(patch, since, until), min_sample)
+    card = macro_view(state.data.matches, state.data.early, team, name, make_filter(patch, _day(since), _day(until)), min_sample)
     for g in card["from_games"]:
         g["event"] = state.data.events.get(g["series"], "")
     return {**card, "data_source": state.data.info()}
