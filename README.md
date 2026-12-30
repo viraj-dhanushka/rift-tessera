@@ -7,6 +7,8 @@ Fearless Draft prep and opponent scouting for League of Legends coaches: see wha
 
 Entry for the Cloud9 x JetBrains "Sky's The Limit" Hackathon 2026, Category 2 (LoL: Macro Scouting & Draft Management System).
 
+**Live demo: https://d3oqk7ys1ojkki.cloudfront.net** (generated sample data, no login; you get your own private copy)
+
 How it works and how well: [docs/METHODOLOGY.md](docs/METHODOLOGY.md). Full specification: [docs/FEATURES.md](docs/FEATURES.md). Progress: [docs/PLAN.md](docs/PLAN.md).
 
 ## What it does

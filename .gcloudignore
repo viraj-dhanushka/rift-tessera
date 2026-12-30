@@ -11,3 +11,4 @@ app/web/
 **/__pycache__/
 *.pyc
 *.duckdb
+**/.venv/

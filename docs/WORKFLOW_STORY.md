@@ -181,3 +181,16 @@ One entry per delegated task: what was asked, what the agent got wrong, how it w
 - PyCharm warned that a role might be empty in the new score. The code already skipped those picks, but it was rewritten so that this is plain to see.
 
 **Result:** all 283 tests pass in PyCharm. The agent tools were tried over a live connection, but not yet from Junie or Air.
+
+## 30 Dec 2026: the public demo goes online (Claude Code)
+
+**Asked:** host the demo, at the lowest cost on AWS.
+
+**What went wrong, and the fix**
+
+- The first setup of the server stopped halfway. Claude Code had attached the fixed address too early, which cut off a download. The setup log showed it, and the script can now be run again after a stop.
+- Running it again then failed for another reason, a folder the app's own user could not read. That was found by testing the rerun, and fixed.
+- A setting meant to mark the visitor cookie as "secure" did nothing, because CloudFront removes that header. It was taken out. The cookie holds only a random number that picks a demo copy.
+- A check of what would be uploaded to another host found a leftover Python folder. It is now left out.
+
+**Result:** the demo is live at https://d3oqk7ys1ojkki.cloudfront.net, with generated sample data only. Two visitors got separate drafts, and the demo came back by itself after a full restart.

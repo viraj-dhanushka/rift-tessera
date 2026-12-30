@@ -40,7 +40,7 @@ Built and tested (283 tests, `pytest`):
   - An introduction on every page that can be hidden, a "New here?" window with the pages and the words used, and dotted words that explain themselves.
   - A 3-step guided example in the Draft Room, written from the series on screen.
   - Everyday wording in place of internal names. Seeds and weights stay available in tooltips, settings and the prep sheet footer.
-- Public demo mode (`RIFT_PUBLIC=1`, `app/visitors.py`): sample data only, with a private copy for each visitor. Not hosted yet.
+- Public demo mode (`RIFT_PUBLIC=1`, `app/visitors.py`): sample data only, with a private copy for each visitor. Live since 30 Dec at https://d3oqk7ys1ojkki.cloudfront.net (see `docs/DEPLOY.md`).
 - F3 core: rule sets as data (`rifttessera/series/rulesets/`), hard/soft/standard locks, `SeriesService` (start game, place in rule-set order, undo/redo, lock, reopen with reason, conflicts, plan-mode branches), champion grid status.
 - F3 Draft Room web UI (`uvicorn app.main:app`):
   - FastAPI JSON API (`app/main.py`) over a library view model (`rifttessera/series/view.py`). The web layer has no draft logic.
@@ -119,7 +119,7 @@ Built and tested (283 tests, `pytest`):
 - F13 agent tools (`mcp_tools/server.py`, `.junie/mcp/mcp.json`): five read-only tools that answer from the running app. Tested over a live connection, not yet inside Junie or Air.
 
 Not done yet:
-- Submission: hosting the demo, more work in JetBrains tools (PyCharm and Qodana are in use) and the README entries for it, the video.
+- Submission: more work in JetBrains tools (PyCharm and Qodana are in use) and the README entries for it, the video.
 
 ## Demo (3 min)
 
