@@ -194,3 +194,13 @@ One entry per delegated task: what was asked, what the agent got wrong, how it w
 - A check of what would be uploaded to another host found a leftover Python folder. It is now left out.
 
 **Result:** the demo is live at https://d3oqk7ys1ojkki.cloudfront.net, with generated sample data only. Two visitors got separate drafts, and the demo came back by itself after a full restart.
+
+## 30 Dec 2026: Fearless redo validation (Junie)
+
+**Asked:** make redo follow current Fearless availability after an earlier game is changed and relocked.
+
+**What went wrong, and the fix**
+
+- Redo restored an undone pick or ban even after Game 1 made that champion unavailable. The new tests reproduced both cases. `redo()` now checks the current locks before consuming the saved action, using the same refusal messages as a normal pick or ban.
+
+**Result:** both regression tests failed before the fix and passed after it. The full suite passed: 285 tests.

@@ -174,7 +174,18 @@ class SeriesService:
         stack = self._redo.get((series_id, g.number)) or []
         if not stack:
             raise SeriesError("nothing to redo")
-        action = stack.pop()
+        action = stack[-1]
+        team = g.team_on(action.side)
+        locks = self.locks(series_id, g.number)
+        if action.phase is Phase.PICK:
+            why = describe_lock(locks, team, action.champion)
+            if why:
+                raise SeriesError(why)
+        elif action.champion in locks.locked_for(team) and action.champion in locks.locked_for(
+            s.opponent_of(team)
+        ):
+            raise SeriesError(f"{action.champion} is already unavailable to both teams; banning it has no effect")
+        stack.pop()
         self._series[series_id] = s.with_game(replace(g, actions=g.actions + (action,)))
         self.log.append(series_id, "redo", f"Game {g.number}: restored {action.phase.value} {action.champion}", actor)
         return action

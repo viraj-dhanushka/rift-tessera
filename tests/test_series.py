@@ -234,6 +234,68 @@ def test_relock_reports_conflicts_in_later_games():
     assert [(c.game, c.champion) for c in conflicts] == [(2, g2_pick)]
 
 
+def _service_with_redo_invalidated_by_relock(phase):
+    svc = new_service()
+    svc.create_series("s", "bo3", "hard_fearless", A, B, "c")
+    svc.start_game("s", "Alpha", "c")
+    draft(svc, "s", full_game(0))
+    svc.lock_game("s", 1, "c")
+    svc.start_game("s", "Alpha", "c")
+
+    g2 = full_game(20)
+    index = 0
+    while svc.next_step("s", 2)[0] is not phase:
+        svc.place("s", g2[index], "c", game_no=2)
+        index += 1
+    champion = g2[index]
+    svc.place("s", champion, "c", game_no=2)
+    svc.undo("s", "c", game_no=2)
+
+    svc.reopen_game("s", 1, "fix record", "c")
+    svc.undo("s", "c", game_no=1)
+    svc.place("s", champion, "c", game_no=1)
+    svc.lock_game("s", 1, "c")
+    return svc, champion
+
+
+def test_redo_refuses_pick_invalidated_by_relock():
+    svc, champion = _service_with_redo_invalidated_by_relock(Phase.PICK)
+    with pytest.raises(SeriesError) as normal_error:
+        svc.place("s", champion, "c", game_no=2)
+    assert f"can't pick {champion}" in str(normal_error.value)
+
+    actions_before = svc.get("s").game(2).actions
+    log_before = tuple(svc.log.entries("s"))
+    assert svc.can_redo("s", 2)
+    with pytest.raises(SeriesError) as redo_error:
+        svc.redo("s", "c", game_no=2)
+
+    assert str(redo_error.value) == str(normal_error.value)
+    assert svc.get("s").game(2).actions == actions_before
+    assert svc.can_redo("s", 2)
+    assert tuple(svc.log.entries("s")) == log_before
+
+
+def test_redo_refuses_ban_invalidated_by_relock():
+    svc, champion = _service_with_redo_invalidated_by_relock(Phase.BAN)
+    with pytest.raises(SeriesError) as normal_error:
+        svc.place("s", champion, "c", game_no=2)
+    assert f"{champion} is already unavailable to both teams; banning it has no effect" in str(
+        normal_error.value
+    )
+
+    actions_before = svc.get("s").game(2).actions
+    log_before = tuple(svc.log.entries("s"))
+    assert svc.can_redo("s", 2)
+    with pytest.raises(SeriesError) as redo_error:
+        svc.redo("s", "c", game_no=2)
+
+    assert str(redo_error.value) == str(normal_error.value)
+    assert svc.get("s").game(2).actions == actions_before
+    assert svc.can_redo("s", 2)
+    assert tuple(svc.log.entries("s")) == log_before
+
+
 def test_branch_never_changes_live_series():
     svc = new_service()
     svc.create_series("live", "bo5", "hard_fearless", A, B, "c")
