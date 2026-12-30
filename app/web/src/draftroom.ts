@@ -235,7 +235,7 @@ async function act(fn: () => Promise<View>, ok?: string): Promise<void> {
   st.busy = true;
   try {
     setView(await fn());
-    if (ok) toast(ok, true);
+    if (ok) toast(ok, true); else $("toast").hidden = true; // an old error no longer applies
   } catch (e) {
     toast((e as Error).message);
     // The server no longer has this draft, for example after it restarted: show what it has now.

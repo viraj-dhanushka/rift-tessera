@@ -28,6 +28,7 @@ sudo -u demo python3 -m venv /srv/rift/venv
 sudo -u demo /srv/rift/venv/bin/pip install --no-cache-dir --timeout 60 --retries 10 -e /srv/rift/app
 
 # One worker only: visitors' drafts live in this process's memory.
+# CloudFront reuses a quiet connection for 5 seconds. The app must not close it first, or a click can fail with a 502.
 cat > /etc/systemd/system/rift.service <<'UNIT'
 [Unit]
 Description=Rift Tessera public demo
@@ -38,7 +39,7 @@ Wants=network-online.target
 User=demo
 WorkingDirectory=/srv/rift/app
 Environment=RIFT_DATA=sample RIFT_PUBLIC=1 PYTHONUNBUFFERED=1
-ExecStart=/srv/rift/venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 80 --workers 1 --no-server-header
+ExecStart=/srv/rift/venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 80 --workers 1 --timeout-keep-alive 75 --no-server-header
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 NoNewPrivileges=yes
 ProtectSystem=full

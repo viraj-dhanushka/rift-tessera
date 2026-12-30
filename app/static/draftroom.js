@@ -175,6 +175,8 @@ async function act(fn, ok) {
         setView(await fn());
         if (ok)
             toast(ok, true);
+        else
+            $("toast").hidden = true; // an old error no longer applies
     }
     catch (e) {
         toast(e.message);

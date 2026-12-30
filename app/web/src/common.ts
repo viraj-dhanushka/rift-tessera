@@ -55,7 +55,8 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
     const detail = (body as { detail?: unknown }).detail;
-    const text = typeof detail === "string" ? detail : Array.isArray(detail) ? detail.map((d: { msg?: string }) => d.msg).join("; ") : `HTTP ${res.status}`;
+    const text = typeof detail === "string" ? detail : Array.isArray(detail) ? detail.map((d: { msg?: string }) => d.msg).join("; ")
+      : [502, 503, 504].includes(res.status) ? "The server did not answer. Please try again." : `HTTP ${res.status}`;
     throw Object.assign(new Error(text), { status: res.status });
   }
   return body as T;

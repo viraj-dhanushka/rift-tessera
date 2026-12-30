@@ -54,7 +54,7 @@ aws lightsail attach-static-ip --region us-west-2 --static-ip-name rift-tessera-
 
 4. In the Lightsail console, under Networking, keep port 80 open and limit SSH to the browser-based client.
 5. Create a CloudFront distribution:
-   - Origin: the server's public DNS name (`ec2-<address with dashes>.us-west-2.compute.amazonaws.com`), HTTP only, with a 60-second response timeout.
+   - Origin: the server's public DNS name (`ec2-<address with dashes>.us-west-2.compute.amazonaws.com`), HTTP only, with a 60-second response timeout. Leave the keep-alive timeout at 5 seconds. It must stay below the app's 75 seconds (`--timeout-keep-alive` in `deploy/lightsail.sh`): if the app closes a quiet connection first, a pick or ban can fail with a 502.
    - Viewers: redirect HTTP to HTTPS, and allow all HTTP methods.
    - Policies: `CachingDisabled` and `AllViewer`. The page depends on each visitor's cookie, so nothing may be cached.
 

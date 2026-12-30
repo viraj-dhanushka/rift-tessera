@@ -10,4 +10,6 @@ USER demo
 ENV RIFT_DATA=sample RIFT_PUBLIC=1 PORT=8080
 EXPOSE 8080
 # One worker only: visitors' drafts live in this process's memory.
-CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --workers 1 --proxy-headers --forwarded-allow-ips='*'"]
+# Keep quiet connections open for longer than the proxy in front reuses them (CloudFront 5 seconds, nginx 60, Caddy 120).
+# If the app closes one first, a click can fail with a 502.
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --workers 1 --timeout-keep-alive 130 --proxy-headers --forwarded-allow-ips='*'"]

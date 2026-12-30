@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -101,3 +102,12 @@ def test_a_deploy_never_uploads_match_data():
     assert not any("data" in x for x in gcloud if x.startswith("!"))
     copied = [w for line in (root / "Dockerfile").read_text().splitlines() if line.startswith("COPY") for w in line.split()[1:-1]]
     assert set(copied) == {"pyproject.toml", "README.md", "rifttessera", "app", "mcp_tools"}
+
+
+def test_the_server_never_hangs_up_before_the_proxy_does():
+    """CloudFront reuses a quiet connection for 5 seconds, Caddy for 120. If the app closes it first, a click can fail."""
+    root = Path(__file__).parent.parent
+    for file, proxy in (("deploy/lightsail.sh", 5), ("Dockerfile", 120)):
+        start = [x for x in (root / file).read_text().splitlines() if "uvicorn app.main:app" in x]
+        seconds = re.search(r"--timeout-keep-alive (\d+)", start[0])
+        assert len(start) == 1 and seconds and int(seconds[1]) > proxy, file
