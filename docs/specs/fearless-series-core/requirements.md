@@ -50,7 +50,7 @@ Assumptions: rule sets are data files with a stated source and effective date; u
 3. IF a Draft_Action names a champion that is not in the Champion_List, THEN THE Series_Engine SHALL reject the action and name the champion.
 4. IF a Draft_Action names a champion already picked or banned in the same Game, THEN THE Series_Engine SHALL reject the action.
 5. WHEN a Game is locked, THE Series_Engine SHALL make the Game read-only.
-6. WHEN the user undoes the last Draft_Action of an unlocked Game, THE Series_Engine SHALL remove it, and WHEN the user redoes it, THE Series_Engine SHALL restore it.
+6. WHEN the user undoes the last Draft_Action of an unlocked Game, THE Series_Engine SHALL remove it, and WHEN the user redoes it, THE Series_Engine SHALL restore it. IF the current Lock_Set would refuse it as a new Draft_Action, THEN THE Series_Engine SHALL refuse the redo with the same message and change nothing.
 7. IF a Series already holds the number of Games its format allows, THEN THE Series_Engine SHALL reject creating another Game.
 
 ### Requirement 3: Fearless lock computation

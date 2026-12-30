@@ -225,22 +225,25 @@ def test_relock_reports_conflicts_in_later_games():
     g2 = full_game(20)
     draft(svc, "s", g2)
     svc.lock_game("s", 2, "c")
+    svc.start_game("s", "Alpha", "c")
     # Reopen Game 1 and change its last pick to a champion Game 2 later picked.
     svc.reopen_game("s", 1, "fix record", "c")
     svc.undo("s", "c", game_no=1)
     g2_pick = svc.get("s").game(2).picks()[0].champion
     svc.place("s", g2_pick, "c", game_no=1)
+    svc.undo("s", "c", game_no=1)
+    svc.redo("s", "c", game_no=1)  # allowed, like the pick itself: a later game never limits an earlier one
     conflicts = svc.lock_game("s", 1, "c")
     assert [(c.game, c.champion) for c in conflicts] == [(2, g2_pick)]
 
 
-def _service_with_redo_invalidated_by_relock(phase):
+def _service_with_redo_invalidated_by_relock(phase, ruleset="hard_fearless", first=Side.BLUE):
     svc = new_service()
-    svc.create_series("s", "bo3", "hard_fearless", A, B, "c")
+    svc.create_series("s", "bo3", ruleset, A, B, "c")
     svc.start_game("s", "Alpha", "c")
     draft(svc, "s", full_game(0))
     svc.lock_game("s", 1, "c")
-    svc.start_game("s", "Alpha", "c")
+    svc.start_game("s", "Alpha", "c", first=first)
 
     g2 = full_game(20)
     index = 0
@@ -294,6 +297,42 @@ def test_redo_refuses_ban_invalidated_by_relock():
     assert svc.get("s").game(2).actions == actions_before
     assert svc.can_redo("s", 2)
     assert tuple(svc.log.entries("s")) == log_before
+
+
+@pytest.mark.parametrize("phase, first, refused", [
+    (Phase.PICK, Side.RED, True), (Phase.PICK, Side.BLUE, False),
+    (Phase.BAN, Side.RED, False), (Phase.BAN, Side.BLUE, False)])
+def test_soft_fearless_redo_follows_the_team_that_acts(phase, first, refused):
+    # Bravo (red) uses the champion in Game 1, so only Bravo can't pick it again. Either team may still ban it.
+    svc, champion = _service_with_redo_invalidated_by_relock(phase, "soft_fearless", first)
+    for act in (lambda: svc.redo("s", "c", game_no=2), lambda: svc.place("s", champion, "c", game_no=2)):
+        if refused:
+            with pytest.raises(SeriesError, match="Bravo can't pick .*: Bravo picked it in Game 1"):
+                act()
+        else:
+            act()
+            assert svc.get("s").game(2).actions[-1].champion == champion
+            svc.undo("s", "c", game_no=2)
+
+
+def test_soft_fearless_redo_refuses_ban_gone_for_both_teams():
+    svc = new_service()
+    svc.create_series("s", "bo3", "soft_fearless", A, B, "c")
+    for n in (1, 2):
+        svc.start_game("s", "Alpha", "c")
+        draft(svc, "s", full_game(20 * n - 20))
+        svc.lock_game("s", n, "c")
+    champion = svc.get("s").game(2).picks("Alpha")[0].champion
+    svc.start_game("s", "Alpha", "c")
+    svc.place("s", champion, "c")  # only Alpha has used it, so the ban still matters
+    svc.undo("s", "c")
+    svc.reopen_game("s", 1, "fix record", "c")
+    svc.undo("s", "c", game_no=1)
+    svc.place("s", champion, "c", game_no=1)  # now Bravo has used it too
+    svc.lock_game("s", 1, "c")
+    for act in (lambda: svc.redo("s", "c"), lambda: svc.place("s", champion, "c")):
+        with pytest.raises(SeriesError, match="already unavailable to both teams"):
+            act()
 
 
 def test_branch_never_changes_live_series():

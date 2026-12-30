@@ -195,12 +195,22 @@ One entry per delegated task: what was asked, what the agent got wrong, how it w
 
 **Result:** the demo is live at https://d3oqk7ys1ojkki.cloudfront.net, with generated sample data only. Two visitors got separate drafts, and the demo came back by itself after a full restart.
 
-## 30 Dec 2026: Fearless redo validation (Junie)
+## 30 Dec 2026: Redo could bring back a used-up champion (Junie and Claude Code)
 
-**Asked:** make redo follow current Fearless availability after an earlier game is changed and relocked.
+**Asked:** fix one bug in the Draft Room, with a plan first.
+
+**Why:** a coach could undo a pick or ban in Game 2, and then correct Game 1 so that it had used that champion. Redo in Game 2 still put the champion back, although the app refuses to pick or ban it in the normal way.
+
+**How it went**
+
+- Claude Code found the bug and wrote the task. Junie did it in PyCharm, in a separate copy of the project without match data, and asked before it ran each command.
+- Junie read the project rules and the code, and its plan named the cause. Once the plan was approved, it wrote one test for a pick and one for a ban. Both failed, which showed the bug.
+- It made Redo do the same check as a normal pick or ban, and give the same message. Both tests then passed, and so did all 285.
+- Claude Code tried the fix in the running app, and compared Redo with a normal pick or ban in over 38,000 random cases. The answers were always the same. With the old code, 125 of 5,121 were wrong.
 
 **What went wrong, and the fix**
 
-- Redo restored an undone pick or ban even after Game 1 made that champion unavailable. The new tests reproduced both cases. `redo()` now checks the current locks before consuming the saved action, using the same refusal messages as a normal pick or ban.
+- Junie's tests covered hard Fearless only. With soft Fearless, a champion can be used up for one team and not for the other. Claude Code broke the fix on purpose in 19 ways, and the tests noticed 8. With the tests it added, all 19 are noticed. The fix itself was right.
+- Junie's text for this page was true, but full of code words. Claude Code rewrote it in plain words.
 
-**Result:** both regression tests failed before the fix and passed after it. The full suite passed: 285 tests.
+**Result:** Redo now refuses a champion that an earlier game has used up, and says why. All 290 tests pass.

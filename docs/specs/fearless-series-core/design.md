@@ -170,7 +170,7 @@ All errors are typed exceptions with messages that a UI can show directly.
 
 ### Property 4: Undo and redo are inverses
 
-*For any* unlocked game with at least one action, undo followed by redo returns the original game, and undo alone returns the game without its last action.
+*For any* unlocked game with at least one action, undo followed by redo returns the original game, and undo alone returns the game without its last action. The one exception: if the current locks would refuse that same pick or ban as a new action, the redo is refused too, and nothing changes.
 
 **Validates: Requirements 2.6**
 

@@ -35,7 +35,7 @@ PyCharm (backend, tests, debugger), WebStorm (front end), DataSpell (GRID explor
 
 ## Progress (28 Dec 2026)
 
-Built and tested (283 tests, `pytest`):
+Built and tested (290 tests, `pytest`):
 - Help for newcomers (`app/web/src/help.ts`):
   - An introduction on every page that can be hidden, a "New here?" window with the pages and the words used, and dotted words that explain themselves.
   - A 3-step guided example in the Draft Room, written from the series on screen.
@@ -119,7 +119,7 @@ Built and tested (283 tests, `pytest`):
 - F13 agent tools (`mcp_tools/server.py`, `.junie/mcp/mcp.json`): five read-only tools that answer from the running app. Tested over a live connection, not yet inside Junie or Air.
 
 Not done yet:
-- Submission: more work in JetBrains tools (PyCharm and Qodana are in use) and the README entries for it, the video.
+- Submission: more work in JetBrains tools (PyCharm, Junie and Qodana are in use) and the README entries for it, the video.
 
 ## Demo (3 min)
 

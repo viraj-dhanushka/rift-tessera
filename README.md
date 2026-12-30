@@ -91,6 +91,8 @@ With GRID data loaded, the answers contain GRID data, so the agent's provider mu
 
 **PyCharm** (2026.3) runs the app and all the tests from shared run configurations, kept in `.idea/runConfigurations`. Its code inspection of `tests/`, a folder Qodana skips, found that the pool forecast had no test over random seeds: the tools for one were imported but never used. The test was added, with a small cleanup. Claude Code wrote both edits and applied them through PyCharm's built-in MCP Server, which lets an agent use the IDE's own edit, inspection and run tools. The story is in [docs/WORKFLOW_STORY.md](docs/WORKFLOW_STORY.md).
 
+**Junie**, in the Air window built into PyCharm, fixed a bug in the draft rules: Redo could bring back a champion that the Fearless rule no longer allowed. It showed a plan first, wrote two tests that failed because of the bug, fixed the code and ran all the tests. Claude Code had found the bug and written the task. Afterwards it checked the fix and added tests for a case that Junie's had missed. This story is there too.
+
 **Qodana** checks the Python code on every push to `main` and every pull request, and one problem fails the check. The rules are in [qodana.yaml](qodana.yaml), and the results are under [Actions](https://github.com/viraj-dhanushka/rift-tessera/actions/workflows/qodana.yml). It does not cover the tests or the TypeScript front end.
 
 ## Host the public demo
